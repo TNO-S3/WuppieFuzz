@@ -55,7 +55,7 @@ bitflags 2.13.2
 block2 0.6.2
 	licensed under "MIT"
 	by Mads Marquart <mads@marquart.dk>
-build_html 2.8.0
+build_html 2.9.0
 	licensed under "MIT"
 	by Joseph Skubal
 build_id2 0.16.1
@@ -70,7 +70,7 @@ bytemuck 1.25.2
 byteorder 1.5.0
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
-bytes 1.12.1
+bytes 1.12.2
 	licensed under "MIT"
 	by Carl Lerche <me@carllerche.com>|Sean McArthur <sean@seanmonstar.com>
 cesu8 1.1.0
@@ -85,13 +85,13 @@ chacha20 0.10.2
 chrono 0.4.45
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-clap 4.6.7
+clap 4.6.9
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 clap_builder 4.6.7
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-clap_lex 1.1.1
+clap_lex 1.1.2
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 cobs 0.3.0
@@ -142,9 +142,9 @@ crc32fast 1.5.5
 ctor 1.0.14
 	licensed under "Apache-2.0 OR MIT"
 	by Matt Mastracci <matthew@mastracci.com>
-ctrlc 3.5.2
+ctrlc 3.5.3
 	licensed under "Apache-2.0 OR MIT"
-	by Antti Keränen <detegr@gmail.com>
+	by unspecified authors
 deranged 0.5.9
 	licensed under "Apache-2.0 OR MIT"
 	by Jacob Pratt <jacob@jhpratt.dev>
@@ -175,7 +175,7 @@ encoding_rs 0.8.44
 enumset 1.1.15
 	licensed under "Apache-2.0 OR MIT"
 	by Alissa Rao <aura@aura.moe>
-env_filter 2.0.0
+env_filter 2.1.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 equivalent 1.0.3
@@ -220,7 +220,7 @@ foreign-types 0.3.2
 foreign-types-shared 0.1.1
 	licensed under "Apache-2.0 OR MIT"
 	by Steven Fackler <sfackler@gmail.com>
-form_urlencoded 1.2.2
+form_urlencoded 1.2.3
 	licensed under "Apache-2.0 OR MIT"
 	by The rust-url developers
 fs2 0.4.3
@@ -268,7 +268,7 @@ h2 0.4.20
 hashbrown 0.15.5
 	licensed under "Apache-2.0 OR MIT"
 	by Amanieu d'Antras <amanieu@gmail.com>
-hashbrown 0.17.1
+hashbrown 0.17.2
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 hashlink 0.12.2
@@ -352,10 +352,10 @@ is_terminal_polyfill 1.70.2
 itoa 1.0.19
 	licensed under "Apache-2.0 OR MIT"
 	by David Tolnay <dtolnay@gmail.com>
-jiff 0.2.46
+jiff 1.0.3
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
-jiff-static 0.2.46
+jiff-static 1.0.3
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
 jni 0.22.4
@@ -556,13 +556,13 @@ percent-encoding 2.3.2
 petgraph 0.8.3
 	licensed under "Apache-2.0 OR MIT"
 	by bluss|mitchmindtree
-pin-project 1.1.13
+pin-project 1.2.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-pin-project-internal 1.1.13
+pin-project-internal 1.2.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-pin-project-lite 0.2.17
+pin-project-lite 0.2.18
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 portable-atomic 1.15.0
@@ -574,7 +574,7 @@ portable-atomic-util 0.2.8
 porter-stemmer 0.1.2
 	licensed under "MPL-2.0"
 	by Sam Giles <sam.e.giles@gmail.com>
-postcard 1.1.3
+postcard 1.2.0
 	licensed under "Apache-2.0 OR MIT"
 	by James Munns <james@onevariable.com>
 potential_utf 0.1.6
@@ -634,7 +634,7 @@ rand_core 0.9.5
 rand_core 0.10.1
 	licensed under "Apache-2.0 OR MIT"
 	by The Rand Project Developers
-rand_pcg 0.10.2
+rand_pcg 0.10.3
 	licensed under "Apache-2.0 OR MIT"
 	by The Rand Project Developers
 rand_regex 0.19.0
@@ -643,10 +643,10 @@ rand_regex 0.19.0
 redox_syscall 0.5.18
 	licensed under "MIT"
 	by Jeremy Soller <jackpot51@gmail.com>
-regex-automata 0.4.18
+regex-automata 0.4.19
 	licensed under "Apache-2.0 OR MIT"
 	by The Rust Project Developers|Andrew Gallant <jamslam@gmail.com>
-regex-syntax 0.8.11
+regex-syntax 0.8.12
 	licensed under "Apache-2.0 OR MIT"
 	by The Rust Project Developers|Andrew Gallant <jamslam@gmail.com>
 reqwest 0.13.5
@@ -658,7 +658,7 @@ reqwest_cookie_store 0.10.0
 ring 0.17.14
 	licensed under "Apache-2.0 AND ISC"
 	by unspecified authors
-roas 0.22.2
+roas 0.23.0
 	licensed under "Apache-2.0 OR MIT"
 	by Sergey Vilgelm <sergey@vilgelm.com>
 rsqlite-vfs 0.2.0
@@ -745,7 +745,7 @@ siphasher 1.0.4
 slab 0.4.12
 	licensed under "MIT"
 	by Carl Lerche <me@carllerche.com>
-smallvec 1.16.5
+smallvec 1.16.6
 	licensed under "Apache-2.0 OR MIT"
 	by The Servo Project Developers
 socket2 0.6.5
@@ -871,7 +871,7 @@ untrusted 0.9.0
 unty 0.0.4
 	licensed under "Apache-2.0 OR MIT"
 	by Victor Koenders <bincode@trang.ar>
-url 2.5.8
+url 2.5.9
 	licensed under "Apache-2.0 OR MIT"
 	by The rust-url developers
 urlencoding 2.1.3
@@ -886,7 +886,7 @@ utf8parse 0.2.2
 utf_types 1.0.0
 	licensed under "Apache-2.0 OR MIT"
 	by Henri Sivonen <hsivonen@hsivonen.fi>
-uuid 1.29.2
+uuid 1.29.3
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 value-bag 1.14.1
@@ -895,7 +895,7 @@ value-bag 1.14.1
 wait-timeout 0.2.1
 	licensed under "Apache-2.0 OR MIT"
 	by Alex Crichton <alex@alexcrichton.com>
-walkdir 2.5.0
+walkdir 2.5.1
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
 want 0.3.2
@@ -1036,10 +1036,10 @@ z3 0.20.2
 z3-sys 0.11.0
 	licensed under "MIT"
 	by Graydon Hoare <graydon@pobox.com>|Bruce Mitchener <bruce.mitchener@gmail.com>|Nick Fitzgerald <fitzgen@gmail.com>|Mark DenHoed <mark.denhoed@cs.ox.ac.uk>
-zerocopy 0.8.63
+zerocopy 0.8.66
 	licensed under "Apache-2.0 OR BSD-2-Clause OR MIT"
 	by unspecified authors
-zerocopy-derive 0.8.63
+zerocopy-derive 0.8.66
 	licensed under "Apache-2.0 OR BSD-2-Clause OR MIT"
 	by unspecified authors
 zerofrom 0.1.8
@@ -1048,7 +1048,7 @@ zerofrom 0.1.8
 zerofrom-derive 0.1.8
 	licensed under "Unicode-3.0"
 	by Manish Goregaokar <manishsmail@gmail.com>
-zeroize 1.9.1
+zeroize 1.9.2
 	licensed under "Apache-2.0 OR MIT"
 	by The RustCrypto Project Developers
 zerotrie 0.2.5
@@ -1060,7 +1060,7 @@ zerovec 0.11.9
 zerovec-derive 0.11.7
 	licensed under "Unicode-3.0"
 	by Manish Goregaokar <manishsmail@gmail.com>
-zip 9.6.0
+zip 9.8.1
 	licensed under "MIT"
 	by Mathijs van de Nes <git@mathijs.vd-nes.nl>|Marli Frost <marli@frost.red>|Ryan Levick <ryan.levick@gmail.com>|Chris Hennick <hennickc@amazon.com>
 zlib-rs 0.6.8

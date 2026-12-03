@@ -320,7 +320,7 @@ fn catch_panic<T>(f: impl FnOnce() -> T) -> std::result::Result<T, String> {
 /// converts the result to our internal `Spec` representation.
 ///
 /// `roas` models each OpenAPI version with its own, independent type, but
-/// provides `From` conversions to upgrade a document to the next version
+/// provides fallible conversions to upgrade a document to the next version
 /// (v2 -> v3.0 -> v3.1 -> v3.2). We try the newest version first (since a
 /// v3.2-only construct could otherwise be mis-parsed, and silently
 /// misinterpreted, by an older version's more lenient/permissive model), then
@@ -344,13 +344,13 @@ fn roas_from_str(file_contents: &str, filename: &Path) -> Result<Spec> {
     // Tries to parse `file_contents` as the given roas version `T` (JSON,
     // then YAML), and if either succeeds, warns about any semantic
     // validation issues and upgrades the parsed spec to v3.1 via `upgrade`
-    // (the identity function if `T` already is `roas::v3_1::spec::Spec`) for
+    // (an infallible identity conversion if `T` already is `roas::v3_1::spec::Spec`) for
     // `convert`. Returns `None` (to let the caller try the next-older
     // version) if `T` doesn't match in either syntax.
     fn try_version<T, U>(
         file_contents: &str,
         filename: &Path,
-        upgrade: impl FnOnce(T) -> U,
+        upgrade: impl FnOnce(T) -> Result<U>,
     ) -> Option<Result<Spec>>
     where
         T: serde::de::DeserializeOwned + roas::validation::Validate,
@@ -360,8 +360,8 @@ fn roas_from_str(file_contents: &str, filename: &Path) -> Result<Spec> {
             .ok()
             .or_else(|| serde_yaml::from_str::<T>(file_contents).ok())?;
         warn_about_roas_validation_issues(&spec, filename);
-        // roas' version upgrades `expect` on some documents (e.g. a v2 response
-        // without `description`).
+        // Keep unexpected panics in version upgrades from aborting the fallback
+        // cascade; normal conversion failures are returned as errors.
         Some(
             catch_panic(|| upgrade(spec))
                 .map_err(|message| {
@@ -373,23 +373,22 @@ fn roas_from_str(file_contents: &str, filename: &Path) -> Result<Spec> {
                     );
                     anyhow::anyhow!("panicked while upgrading with roas: {message}")
                 })
+                .and_then(|result| result)
                 .and_then(convert),
         )
     }
 
-    try_version::<roas::v3_2::spec::Spec, _>(file_contents, filename, |spec| spec)
-        .or_else(|| try_version::<roas::v3_1::spec::Spec, _>(file_contents, filename, |spec| spec))
+    try_version::<roas::v3_2::spec::Spec, _>(file_contents, filename, Ok)
+        .or_else(|| try_version::<roas::v3_1::spec::Spec, _>(file_contents, filename, Ok))
         .or_else(|| {
-            try_version::<roas::v3_0::spec::Spec, _>(
-                file_contents,
-                filename,
-                Into::<roas::v3_1::spec::Spec>::into,
-            )
+            try_version::<roas::v3_0::spec::Spec, _>(file_contents, filename, |spec| {
+                roas::v3_1::spec::Spec::try_from(spec).map_err(Into::into)
+            })
         })
         .or_else(|| {
             try_version::<roas::v2::spec::Spec, _>(file_contents, filename, |spec| {
-                let v3_0: roas::v3_0::spec::Spec = spec.into();
-                Into::<roas::v3_1::spec::Spec>::into(v3_0)
+                let v3_0 = roas::v3_0::spec::Spec::try_from(spec)?;
+                Ok(roas::v3_1::spec::Spec::try_from(v3_0)?)
             })
         })
         .unwrap_or_else(|| {
