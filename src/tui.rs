@@ -211,6 +211,30 @@ fn wrap_words(text: &str, width: usize) -> Vec<String> {
     lines
 }
 
+/// Inserts thousands separators in the integer part of a numeric string; other text is
+/// returned unchanged.
+fn group_digits(text: &str) -> String {
+    let (int_part, frac) = match text.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (text, None),
+    };
+    if int_part.is_empty() || !int_part.bytes().all(|b| b.is_ascii_digit()) {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for (i, c) in int_part.chars().enumerate() {
+        if i > 0 && (int_part.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if let Some(f) = frac {
+        out.push('.');
+        out.push_str(f);
+    }
+    out
+}
+
 fn draw(state: &mut State, force: bool) {
     let now = Instant::now();
     if !force
@@ -273,19 +297,31 @@ fn draw(state: &mut State, force: bool) {
     ));
     lines.push(two_cols(
         format!(" run time      : {}", s.run_time),
-        format!(" corpus size        : {}", s.corpus),
+        format!(
+            " corpus size        : {}",
+            group_digits(&s.corpus.to_string())
+        ),
     ));
     lines.push(two_cols(
         format!(" last event    : {}", s.last_event),
-        format!(" server errors      : {}", s.server_error_sequences),
+        format!(
+            " server errors      : {}",
+            group_digits(&s.server_error_sequences.to_string())
+        ),
     ));
     lines.push(two_cols(
         String::new(),
-        format!(" validation errors  : {}", s.validation_error_sequences),
+        format!(
+            " validation errors  : {}",
+            group_digits(&s.validation_error_sequences.to_string())
+        ),
     ));
     lines.push(two_cols(
         String::new(),
-        format!(" timeouts           : {}", s.timed_out_sequences),
+        format!(
+            " timeouts           : {}",
+            group_digits(&s.timed_out_sequences.to_string())
+        ),
     ));
     lines.push(border(
         '├',
@@ -294,19 +330,28 @@ fn draw(state: &mut State, force: bool) {
         &[(left_w, "throughput"), (right_w, "coverage")],
     ));
     lines.push(two_cols(
-        format!(" requests      : {}", s.requests),
+        format!(" requests      : {}", group_digits(&s.requests.to_string())),
         format!(" code coverage      : {}", s.coverage),
     ));
     lines.push(two_cols(
-        format!(" requests/sec  : {}", s.requests_per_sec),
+        format!(
+            " requests/sec  : {}",
+            group_digits(&s.requests_per_sec.to_string())
+        ),
         format!(" endpoint coverage  : {}", s.endpoint_coverage),
     ));
     lines.push(two_cols(
-        format!(" sequences     : {}", s.sequences),
+        format!(
+            " sequences     : {}",
+            group_digits(&s.sequences.to_string())
+        ),
         String::new(),
     ));
     lines.push(two_cols(
-        format!(" sequences/sec : {}", s.sequences_per_sec),
+        format!(
+            " sequences/sec : {}",
+            group_digits(&s.sequences_per_sec.to_string())
+        ),
         String::new(),
     ));
     lines.push(border(
