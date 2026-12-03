@@ -94,7 +94,16 @@ where
             crate::tui::update(crate::tui::Stats {
                 run_time: format_duration(&total_time),
                 corpus: corpus_size,
-                crashed_sequences: Self::user_stat(client_stats, "crashed_sequences", &zero),
+                server_error_sequences: Self::user_stat(
+                    client_stats,
+                    "server_error_sequences",
+                    &zero,
+                ),
+                validation_error_sequences: Self::user_stat(
+                    client_stats,
+                    "validation_error_sequences",
+                    &zero,
+                ),
                 timed_out_sequences: Self::user_stat(client_stats, "timed_out_sequences", &zero),
                 sequences: executed_sequences.to_string(),
                 sequences_per_sec: Self::seq_sec_stats(client_stats, secs).to_string(),

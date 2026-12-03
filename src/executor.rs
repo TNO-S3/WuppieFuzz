@@ -130,7 +130,8 @@ where
     // Logging stats
     inputs_tested: usize,
     performed_requests: u64,
-    crashed_sequences: u64,
+    server_error_sequences: u64,
+    validation_error_sequences: u64,
     timed_out_sequences: u64,
     last_window_time: Instant,
     last_covered: u64,
@@ -241,7 +242,8 @@ where
 
             inputs_tested: 0,
             performed_requests: 0,
-            crashed_sequences: 0,
+            server_error_sequences: 0,
+            validation_error_sequences: 0,
             timed_out_sequences: 0,
             last_window_time: Instant::now(),
             last_covered: 0,
@@ -453,6 +455,11 @@ where
                         endpoint_cover_start,
                     );
                     if exit_kind == ExitKind::Crash {
+                        if response.status().is_server_error() {
+                            self.server_error_sequences += 1;
+                        } else {
+                            self.validation_error_sequences += 1;
+                        }
                         // Link the crashing request to its on-disk reproducer, so the
                         // SQLite report can point every crashing input/sequence at a
                         // real, replayable file (not just the distinct faults surfaced
@@ -511,7 +518,6 @@ where
         }
         self.record_sequence_stop_reason(stop_reason);
         match exit_kind {
-            ExitKind::Crash => self.crashed_sequences += 1,
             ExitKind::Timeout => self.timed_out_sequences += 1,
             _ => (),
         }
@@ -610,8 +616,14 @@ where
             update_stats(
                 state,
                 event_manager,
-                "crashed_sequences",
-                UserStatsValue::Number(self.crashed_sequences),
+                "server_error_sequences",
+                UserStatsValue::Number(self.server_error_sequences),
+            );
+            update_stats(
+                state,
+                event_manager,
+                "validation_error_sequences",
+                UserStatsValue::Number(self.validation_error_sequences),
             );
             update_stats(
                 state,

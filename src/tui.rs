@@ -22,7 +22,8 @@ const MIN_REDRAW_INTERVAL: Duration = Duration::from_millis(100);
 pub struct Stats {
     pub run_time: String,
     pub corpus: u64,
-    pub crashed_sequences: String,
+    pub server_error_sequences: String,
+    pub validation_error_sequences: String,
     pub timed_out_sequences: String,
     pub sequences: String,
     pub sequences_per_sec: String,
@@ -49,7 +50,8 @@ static STATE: Mutex<State> = Mutex::new(State {
     stats: Stats {
         run_time: String::new(),
         corpus: 0,
-        crashed_sequences: String::new(),
+        server_error_sequences: String::new(),
+        validation_error_sequences: String::new(),
         timed_out_sequences: String::new(),
         sequences: String::new(),
         sequences_per_sec: String::new(),
@@ -271,15 +273,19 @@ fn draw(state: &mut State, force: bool) {
     ));
     lines.push(two_cols(
         format!(" run time      : {}", s.run_time),
-        format!(" corpus size      : {}", s.corpus),
+        format!(" corpus size        : {}", s.corpus),
     ));
     lines.push(two_cols(
         format!(" last event    : {}", s.last_event),
-        format!(" crashes          : {}", s.crashed_sequences),
+        format!(" server errors      : {}", s.server_error_sequences),
     ));
     lines.push(two_cols(
         String::new(),
-        format!(" timeouts         : {}", s.timed_out_sequences),
+        format!(" validation errors  : {}", s.validation_error_sequences),
+    ));
+    lines.push(two_cols(
+        String::new(),
+        format!(" timeouts           : {}", s.timed_out_sequences),
     ));
     lines.push(border(
         '├',
@@ -289,11 +295,11 @@ fn draw(state: &mut State, force: bool) {
     ));
     lines.push(two_cols(
         format!(" requests      : {}", s.requests),
-        format!(" code coverage     : {}", s.coverage),
+        format!(" code coverage      : {}", s.coverage),
     ));
     lines.push(two_cols(
         format!(" requests/sec  : {}", s.requests_per_sec),
-        format!(" endpoint coverage : {}", s.endpoint_coverage),
+        format!(" endpoint coverage  : {}", s.endpoint_coverage),
     ));
     lines.push(two_cols(
         format!(" sequences     : {}", s.sequences),
