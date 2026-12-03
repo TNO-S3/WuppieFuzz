@@ -300,7 +300,8 @@ pub enum Commands {
         #[arg(value_parser, long, required_if_eq_all([("report", "true"), ("coverage_format", "jacoco")]))]
         source_dir: Option<PathBuf>,
 
-        /// Output to stdout can be formatted in human readable format or json.
+        /// Output to stdout can be formatted in human readable format, json, or as an AFL++-like
+        /// non-scrolling terminal UI (tui).
         #[arg(value_parser, long, value_enum, required = false, ignore_case = true)]
         output_format: Option<OutputFormat>,
 
@@ -661,6 +662,9 @@ pub enum OutputFormat {
         alias = "humanreadable"
     )]
     HumanReadable,
+    /// AFL++-like non-scrolling terminal screen with statistics and persistent warnings.
+    #[serde(alias = "tui")]
+    Tui,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, ValueEnum, Deserialize)]

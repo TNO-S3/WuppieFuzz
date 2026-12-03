@@ -187,6 +187,7 @@ pub fn fuzz() -> Result<()> {
     executor.generate_coverage_report_if_path(report_path.as_deref());
     executor.generate_wfc_report_if_requested(&state, report_path.as_deref());
 
+    crate::tui::finish();
     Ok(())
 }
 

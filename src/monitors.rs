@@ -81,6 +81,33 @@ where
         let default_sequences = UserStats::new(UserStatsValue::Number(0), AggregatorOps::None);
         let executed_sequences = Self::seq_stats(client_stats, &default_sequences);
 
+        if config.output_format == OutputFormat::Tui {
+            if event_msg == "UserStats" {
+                return Ok(());
+            }
+            let unknown = UserStats::new(
+                UserStatsValue::String(Cow::Borrowed("unknown")),
+                AggregatorOps::None,
+            );
+            let zero = UserStats::new(UserStatsValue::Number(0), AggregatorOps::None);
+            let secs = total_time.as_secs().try_into().unwrap();
+            crate::tui::update(crate::tui::Stats {
+                run_time: format_duration(&total_time),
+                corpus: corpus_size,
+                objectives: objective_size,
+                observed_crashes,
+                sequences: executed_sequences.to_string(),
+                sequences_per_sec: Self::seq_sec_stats(client_stats, secs).to_string(),
+                requests: Self::req_stats(client_stats, &zero).to_string(),
+                requests_per_sec: Self::req_sec_stats(client_stats, &zero, secs).to_string(),
+                coverage: Self::cov_stats(client_stats, &unknown).to_string(),
+                endpoint_coverage: Self::end_cov_stats(client_stats, &unknown).to_string(),
+                current_sequence: Self::current_sequence_stats(client_stats, &unknown).to_string(),
+                last_event: event_msg.to_string(),
+            });
+            return Ok(());
+        }
+
         let output_string = match config.output_format {
             OutputFormat::Json => json!({
                 "event_msg": event_msg,
@@ -96,6 +123,7 @@ where
                 "current_sequence": Self::current_sequence_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
             })
             .to_string(),
+            OutputFormat::Tui => unreachable!("handled above"),
             OutputFormat::HumanReadable => {
             if event_msg == "Testcase" {
                 match total_execs {
