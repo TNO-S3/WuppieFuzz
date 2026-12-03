@@ -92,7 +92,7 @@ where
             let zero = UserStats::new(UserStatsValue::Number(0), AggregatorOps::None);
             let secs = total_time.as_secs().try_into().unwrap();
             crate::tui::update(crate::tui::Stats {
-                run_time: format_duration(&total_time),
+                run_time: format_duration(&total_time).replace('-', " "),
                 corpus: corpus_size,
                 server_error_sequences: Self::user_stat(
                     client_stats,
