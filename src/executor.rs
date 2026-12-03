@@ -598,6 +598,20 @@ where
             .duration_since(self.last_window_time)
             .as_secs();
         if diff > CLIENT_STATS_TIME_WINDOW_SECS {
+            let (seq_per_sec, req_per_sec) = self.current_window_rates();
+            // Rates are sent together with the totals so both always refer to the same instant.
+            update_stats(
+                state,
+                event_manager,
+                "sequences_per_sec",
+                UserStatsValue::Float(seq_per_sec),
+            );
+            update_stats(
+                state,
+                event_manager,
+                "requests_per_sec",
+                UserStatsValue::Float(req_per_sec),
+            );
             update_stats(
                 state,
                 event_manager,
@@ -641,7 +655,6 @@ where
                 UserStatsValue::String(Cow::Owned(summarize_sequence(input))),
             );
 
-            let (seq_per_sec, req_per_sec) = self.current_window_rates();
             self.write_stats_snapshot(state, seq_per_sec, req_per_sec);
             self.last_window_time = current_instant;
             self.last_window_seqs = self.inputs_tested;
