@@ -94,8 +94,8 @@ where
             crate::tui::update(crate::tui::Stats {
                 run_time: format_duration(&total_time),
                 corpus: corpus_size,
-                objectives: objective_size,
-                observed_crashes,
+                crashed_sequences: Self::user_stat(client_stats, "crashed_sequences", &zero),
+                timed_out_sequences: Self::user_stat(client_stats, "timed_out_sequences", &zero),
                 sequences: executed_sequences.to_string(),
                 sequences_per_sec: Self::seq_sec_stats(client_stats, secs).to_string(),
                 requests: Self::req_stats(client_stats, &zero).to_string(),
@@ -182,6 +182,13 @@ where
             client_stats: vec![],
             observed_crashes: 0,
         }
+    }
+
+    fn user_stat(client_stats: &ClientStats, key: &str, default: &UserStats) -> String {
+        client_stats
+            .get_user_stats(key)
+            .unwrap_or(default)
+            .to_string()
     }
 
     fn req_stats<'a>(client_stats: &'a ClientStats, default: &'a UserStats) -> &'a UserStats {

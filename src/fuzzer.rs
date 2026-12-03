@@ -64,6 +64,7 @@ pub fn fuzz() -> Result<()> {
     let api = API.as_ref().map_err(anyhow::Error::msg)?;
 
     crate::setup_logging(config);
+    crate::tui::set_target(&api.info.title, &api.info.version);
     let report_path = config.report.then(generate_report_path);
 
     let initial_corpus = crate::initial_corpus::initialize_corpus(

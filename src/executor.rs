@@ -130,6 +130,8 @@ where
     // Logging stats
     inputs_tested: usize,
     performed_requests: u64,
+    crashed_sequences: u64,
+    timed_out_sequences: u64,
     last_window_time: Instant,
     last_covered: u64,
     last_endpoint_covered: u64,
@@ -239,6 +241,8 @@ where
 
             inputs_tested: 0,
             performed_requests: 0,
+            crashed_sequences: 0,
+            timed_out_sequences: 0,
             last_window_time: Instant::now(),
             last_covered: 0,
             last_endpoint_covered: 0,
@@ -506,6 +510,11 @@ where
             };
         }
         self.record_sequence_stop_reason(stop_reason);
+        match exit_kind {
+            ExitKind::Crash => self.crashed_sequences += 1,
+            ExitKind::Timeout => self.timed_out_sequences += 1,
+            _ => (),
+        }
         (exit_kind, performed_requests)
     }
 
@@ -596,6 +605,19 @@ where
                 event_manager,
                 "requests",
                 UserStatsValue::Number(self.performed_requests),
+            );
+
+            update_stats(
+                state,
+                event_manager,
+                "crashed_sequences",
+                UserStatsValue::Number(self.crashed_sequences),
+            );
+            update_stats(
+                state,
+                event_manager,
+                "timed_out_sequences",
+                UserStatsValue::Number(self.timed_out_sequences),
             );
 
             // send a short summary of the sequence currently being fuzzed, so the
