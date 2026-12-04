@@ -4,6 +4,8 @@
 
 ## Features
 
+- Add `--output-format tui`, an AFL++-like non-scrolling terminal UI showing statistics and persistent, deduplicated warnings.
+
 ## Fixes
 
 # v1.8.1 (2026-11-10)

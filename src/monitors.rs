@@ -81,6 +81,41 @@ where
         let default_sequences = UserStats::new(UserStatsValue::Number(0), AggregatorOps::None);
         let executed_sequences = Self::seq_stats(client_stats, &default_sequences);
 
+        if config.output_format == OutputFormat::Tui {
+            if event_msg == "UserStats" {
+                return Ok(());
+            }
+            let unknown = UserStats::new(
+                UserStatsValue::String(Cow::Borrowed("unknown")),
+                AggregatorOps::None,
+            );
+            let zero = UserStats::new(UserStatsValue::Number(0), AggregatorOps::None);
+            crate::tui::update(crate::tui::Stats {
+                run_time: format_duration(&total_time).replace('-', " "),
+                corpus: corpus_size,
+                server_error_sequences: Self::user_stat(
+                    client_stats,
+                    "server_error_sequences",
+                    &zero,
+                ),
+                validation_error_sequences: Self::user_stat(
+                    client_stats,
+                    "validation_error_sequences",
+                    &zero,
+                ),
+                timed_out_sequences: Self::user_stat(client_stats, "timed_out_sequences", &zero),
+                sequences: executed_sequences.to_string(),
+                sequences_per_sec: Self::rate_stat(client_stats, "sequences_per_sec"),
+                requests: Self::req_stats(client_stats, &zero).to_string(),
+                requests_per_sec: Self::rate_stat(client_stats, "requests_per_sec"),
+                coverage: Self::cov_stats(client_stats, &unknown).to_string(),
+                endpoint_coverage: Self::end_cov_stats(client_stats, &unknown).to_string(),
+                current_sequence: Self::current_sequence_stats(client_stats, &unknown).to_string(),
+                last_event: event_msg.to_string(),
+            });
+            return Ok(());
+        }
+
         let output_string = match config.output_format {
             OutputFormat::Json => json!({
                 "event_msg": event_msg,
@@ -88,14 +123,15 @@ where
                 "objectives": objective_size,
                 "observed_crashes": observed_crashes,
                 "executed_sequences": executed_sequences,
-                "sequences_per_sec": Self::seq_sec_stats(client_stats, total_time.as_secs().try_into().unwrap()),
+                "sequences_per_sec": Self::rate(client_stats, "sequences_per_sec"),
                 "requests": Self::req_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-                "requests_per_sec": Self::req_sec_stats(client_stats, &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None), total_time.as_secs().try_into().unwrap()),
+                "requests_per_sec": Self::rate(client_stats, "requests_per_sec"),
                 "coverage": Self::cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
                 "endpoint_coverage": Self::end_cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
                 "current_sequence": Self::current_sequence_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
             })
             .to_string(),
+            OutputFormat::Tui => unreachable!("handled above"),
             OutputFormat::HumanReadable => {
             if event_msg == "Testcase" {
                 match total_execs {
@@ -118,9 +154,9 @@ where
                     objective_size,
                     observed_crashes,
                     executed_sequences,
-                    Self::seq_sec_stats(client_stats, total_time.as_secs().try_into().unwrap()),
+                    Self::rate(client_stats, "sequences_per_sec"),
                     Self::req_stats(client_stats, &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None)),
-                    Self::req_sec_stats(client_stats, &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None), total_time.as_secs().try_into().unwrap()),
+                    Self::rate(client_stats, "requests_per_sec"),
                     Self::cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
                     Self::end_cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
                     Self::current_sequence_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
@@ -156,43 +192,31 @@ where
         }
     }
 
+    /// Rate over the latest stats window, as sent by the executor together with the totals.
+    fn rate(client_stats: &ClientStats, key: &str) -> f64 {
+        match client_stats.get_user_stats(key).map(UserStats::value) {
+            Some(UserStatsValue::Float(rate)) => (rate * 10.0).round() / 10.0,
+            _ => 0.0,
+        }
+    }
+
+    fn rate_stat(client_stats: &ClientStats, key: &str) -> String {
+        format!("{:.1}", Self::rate(client_stats, key))
+    }
+
+    fn user_stat(client_stats: &ClientStats, key: &str, default: &UserStats) -> String {
+        client_stats
+            .get_user_stats(key)
+            .unwrap_or(default)
+            .to_string()
+    }
+
     fn req_stats<'a>(client_stats: &'a ClientStats, default: &'a UserStats) -> &'a UserStats {
         client_stats.get_user_stats("requests").unwrap_or(default)
     }
 
     fn seq_stats<'a>(client_stats: &'a ClientStats, default: &'a UserStats) -> &'a UserStats {
         client_stats.get_user_stats("sequences").unwrap_or(default)
-    }
-
-    fn seq_sec_stats(client_stats: &ClientStats, secs: usize) -> UserStats {
-        UserStats::new(
-            Self::seq_stats(
-                client_stats,
-                &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None),
-            )
-            .value()
-            .clone()
-            .stats_div(secs)
-            .expect("Something went wrong"),
-            AggregatorOps::None,
-        )
-    }
-
-    fn req_sec_stats<'a>(
-        client_stats: &'a ClientStats,
-        default: &'a UserStats,
-        secs: usize,
-    ) -> UserStats {
-        UserStats::new(
-            client_stats
-                .get_user_stats("requests")
-                .unwrap_or(default)
-                .value()
-                .clone()
-                .stats_div(secs)
-                .expect("Something went wrong"),
-            AggregatorOps::None,
-        )
     }
 
     fn cov_stats<'a>(client_stats: &'a ClientStats, default: &'a UserStats) -> &'a UserStats {
