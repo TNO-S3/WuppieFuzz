@@ -87,6 +87,7 @@ fn ensure_column(
 }
 
 fn ensure_stats_columns(conn: &Connection) -> anyhow::Result<()> {
+    ensure_column(conn, "stats", "elapsed_secs", "INTEGER NOT NULL DEFAULT 0")?;
     for column in OTEL_STATS_COLUMNS {
         ensure_column(conn, "stats", column, "INTEGER NOT NULL DEFAULT 0")?;
     }
@@ -165,11 +166,16 @@ impl MySqLite {
                 `body` blob(65535),
                 `inputid` INT NOT NULL,
                 `runid` INTEGER NOT NULL,
+                `crash_file` varchar(255) NULL,
                 CONSTRAINT run_FK FOREIGN KEY (runid) REFERENCES runs(id)
             )",
             [],
         )
         .context("Could not create `requests` table")?;
+
+        // Added after the initial `requests` table definition above; ensure it is
+        // present for databases created by older versions of WuppieFuzz too.
+        ensure_column(&conn, "requests", "crash_file", "varchar(255) NULL")?;
 
         conn.execute(
             "CREATE TABLE IF NOT EXISTS responses (
@@ -204,6 +210,7 @@ impl MySqLite {
             "CREATE TABLE IF NOT EXISTS stats (
                 id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                 `timestamp` DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+                `elapsed_secs` INTEGER NOT NULL DEFAULT 0,
                 `seq_per_sec` REAL NOT NULL,
                 `req_per_sec` REAL NOT NULL,
                 `requests_completed_total` INTEGER NOT NULL DEFAULT 0,
@@ -441,6 +448,17 @@ impl Reporting<i64, OpenApiFuzzerStateType> for MySqLite {
         self.maybe_commit_batch();
     }
 
+    fn report_crash(&self, request_id: i64, crash_file: &str) {
+        let mut update_stmt = self
+            .conn
+            .prepare_cached("UPDATE requests SET crash_file = ? WHERE id = ?")
+            .expect("Could not prepare update statement for crash file");
+        update_stmt
+            .execute((crash_file, request_id))
+            .expect("Could not update request with crash file");
+        self.maybe_commit_batch();
+    }
+
     fn report_coverage(
         &self,
         line_coverage: u32,
@@ -469,6 +487,7 @@ impl Reporting<i64, OpenApiFuzzerStateType> for MySqLite {
             .conn
             .prepare_cached(
                 "INSERT INTO stats (
+                    elapsed_secs,
                     seq_per_sec,
                     req_per_sec,
                     requests_completed_total,
@@ -507,6 +526,7 @@ impl Reporting<i64, OpenApiFuzzerStateType> for MySqLite {
                     otel_sequence_finish_unknown_trace_total,
                     runid
                 ) VALUES (
+                    :elapsed_secs,
                     :seq_per_sec,
                     :req_per_sec,
                     :requests_completed_total,
@@ -551,6 +571,7 @@ impl Reporting<i64, OpenApiFuzzerStateType> for MySqLite {
 
         insert_stmt
             .insert(named_params! {
+                ":elapsed_secs": i64::try_from(stats.elapsed_secs).unwrap_or(i64::MAX),
                 ":seq_per_sec": stats.seq_per_sec,
                 ":req_per_sec": stats.req_per_sec,
                 ":requests_completed_total": i64::try_from(stats.requests_completed_total).unwrap_or(i64::MAX),
