@@ -29,8 +29,8 @@ pub mod dummy;
 pub mod endpoint;
 pub mod jacoco;
 pub mod lcov_client;
-pub mod trace_generic;
 pub mod otel;
+pub mod trace_generic;
 
 /// Sets up the line coverage client according to the configuration, and initializes it
 /// and constructs a LibAFL observer and feedback
