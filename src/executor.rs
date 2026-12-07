@@ -528,10 +528,7 @@ where
             };
         }
         self.record_sequence_stop_reason(stop_reason);
-        match exit_kind {
-            ExitKind::Timeout => self.timed_out_sequences += 1,
-            _ => (),
-        }
+        if exit_kind == ExitKind::Timeout { self.timed_out_sequences += 1 }
         (exit_kind, performed_requests)
     }
 
