@@ -112,7 +112,7 @@ const_panic 0.2.17
 constant_time_eq 0.6.1
 	licensed under "Apache-2.0 OR CC0-1.0 OR MIT-0"
 	by Cesar Eduardo Barros <cesarb@cesarb.eti.br>
-cookie 0.18.2
+cookie 0.18.3
 	licensed under "Apache-2.0 OR MIT"
 	by Sergio Benitez <sb@sergio.bz>|Alex Crichton <alex@alexcrichton.com>
 cookie_store 0.22.1
