@@ -820,17 +820,17 @@ impl TryFrom<PartialConfiguration> for Configuration {
                 );
             }
             if value.coverage_format.is_some() && value.source_dir.is_none() {
-
-            if matches!(
-                value.coverage_format,
-                Some(CoverageFormat::Jacoco)
-                    | Some(CoverageFormat::Lcov)
-                    | Some(CoverageFormat::Coverband)
-            ) && value.source_dir.is_none()
-            {
-                bail!(
-                    "A coverage report is requested, but this requires the source_dir parameter to be set",
-                );
+                if matches!(
+                    value.coverage_format,
+                    Some(CoverageFormat::Jacoco)
+                        | Some(CoverageFormat::Lcov)
+                        | Some(CoverageFormat::Coverband)
+                ) && value.source_dir.is_none()
+                {
+                    bail!(
+                        "A coverage report is requested, but this requires the source_dir parameter to be set",
+                    );
+                }
             }
         }
 
