@@ -819,8 +819,8 @@ impl TryFrom<PartialConfiguration> for Configuration {
                     "A coverage report is requested for TraceGeneric coverage, but the TraceGeneric coverage agent carries a raw coverage bitmap with no edge-to-source mapping, so no report can be generated; omit --report or use a different coverage format",
                 );
             }
-            if value.coverage_format.is_some() && value.source_dir.is_none() {
-                if matches!(
+            if value.coverage_format.is_some() && value.source_dir.is_none()
+                && matches!(
                     value.coverage_format,
                     Some(CoverageFormat::Jacoco)
                         | Some(CoverageFormat::Lcov)
@@ -831,7 +831,6 @@ impl TryFrom<PartialConfiguration> for Configuration {
                         "A coverage report is requested, but this requires the source_dir parameter to be set",
                     );
                 }
-            }
         }
 
         if value.openapi_spec.is_none() {
