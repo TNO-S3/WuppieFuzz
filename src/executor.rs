@@ -3,7 +3,7 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashSet, hash_map::DefaultHasher},
+    collections::{HashSet, VecDeque, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     marker::PhantomData,
     sync::{
@@ -52,7 +52,12 @@ use crate::{
 };
 
 /// How often to print a new log line
-const CLIENT_STATS_TIME_WINDOW_SECS: u64 = 5;
+/// How often statistics are sent to the monitor (and thus the terminal).
+const CLIENT_STATS_TIME_WINDOW_SECS: u64 = 1;
+/// How often a statistics snapshot is written to the SQLite report.
+const STATS_SNAPSHOT_INTERVAL_SECS: u64 = 5;
+/// Rates are averaged over this many seconds to avoid noisy readings.
+const RATE_SMOOTHING_SECS: u64 = 5;
 
 /// Collect detailed per-sequence diagnostic stats only when explicitly enabled
 /// for dev profile builds.
@@ -130,11 +135,15 @@ where
     // Logging stats
     inputs_tested: usize,
     performed_requests: u64,
+    server_error_sequences: u64,
+    validation_error_sequences: u64,
+    timed_out_sequences: u64,
     last_window_time: Instant,
     last_covered: u64,
     last_endpoint_covered: u64,
-    last_window_seqs: usize,
-    last_window_reqs: u64,
+    /// Recent (time, sequences, requests) samples, used to smooth the reported rates.
+    rate_samples: VecDeque<(Instant, usize, u64)>,
+    last_snapshot_time: Instant,
     sequence_stop_stats: SequenceStopStats,
     sequence_timing_stats: SequenceTimingStats,
 }
@@ -239,11 +248,14 @@ where
 
             inputs_tested: 0,
             performed_requests: 0,
+            server_error_sequences: 0,
+            validation_error_sequences: 0,
+            timed_out_sequences: 0,
             last_window_time: Instant::now(),
             last_covered: 0,
             last_endpoint_covered: 0,
-            last_window_seqs: 0,
-            last_window_reqs: 0,
+            rate_samples: VecDeque::from([(Instant::now(), 0, 0)]),
+            last_snapshot_time: Instant::now(),
             sequence_stop_stats: SequenceStopStats::default(),
             sequence_timing_stats: SequenceTimingStats::default(),
         })
@@ -274,15 +286,20 @@ where
         }
     }
 
-    fn current_window_rates(&self) -> (f64, f64) {
-        let elapsed = self
-            .last_window_time
-            .elapsed()
-            .as_secs_f64()
-            .max(f64::EPSILON);
+    /// Records a sample and returns the (sequences, requests) per second averaged over the
+    /// last `RATE_SMOOTHING_SECS` seconds.
+    fn current_window_rates(&mut self, now: Instant) -> (f64, f64) {
+        self.rate_samples
+            .push_back((now, self.inputs_tested, self.performed_requests));
+        let horizon = Duration::from_secs(RATE_SMOOTHING_SECS);
+        while self.rate_samples.len() > 2 && now.duration_since(self.rate_samples[1].0) >= horizon {
+            self.rate_samples.pop_front();
+        }
+        let (start, seqs, reqs) = self.rate_samples[0];
+        let elapsed = now.duration_since(start).as_secs_f64().max(f64::EPSILON);
         (
-            (self.inputs_tested - self.last_window_seqs) as f64 / elapsed,
-            (self.performed_requests - self.last_window_reqs) as f64 / elapsed,
+            (self.inputs_tested - seqs) as f64 / elapsed,
+            (self.performed_requests - reqs) as f64 / elapsed,
         )
     }
 
@@ -456,6 +473,11 @@ where
                         endpoint_cover_start,
                     );
                     if exit_kind == ExitKind::Crash {
+                        if response.status().is_server_error() {
+                            self.server_error_sequences += 1;
+                        } else {
+                            self.validation_error_sequences += 1;
+                        }
                         // Link the crashing request to its on-disk reproducer, so the
                         // SQLite report can point every crashing input/sequence at a
                         // real, replayable file (not just the distinct faults surfaced
@@ -513,6 +535,10 @@ where
             };
         }
         self.record_sequence_stop_reason(stop_reason);
+        match exit_kind {
+            ExitKind::Timeout => self.timed_out_sequences += 1,
+            _ => (),
+        }
         (exit_kind, performed_requests)
     }
 
@@ -586,10 +612,22 @@ where
         }
 
         let current_instant = Instant::now();
-        let diff = current_instant
-            .duration_since(self.last_window_time)
-            .as_secs();
-        if diff > CLIENT_STATS_TIME_WINDOW_SECS {
+        let diff = current_instant.duration_since(self.last_window_time);
+        if diff >= Duration::from_secs(CLIENT_STATS_TIME_WINDOW_SECS) {
+            let (seq_per_sec, req_per_sec) = self.current_window_rates(current_instant);
+            // Rates are sent together with the totals so both always refer to the same instant.
+            update_stats(
+                state,
+                event_manager,
+                "sequences_per_sec",
+                UserStatsValue::Float(seq_per_sec),
+            );
+            update_stats(
+                state,
+                event_manager,
+                "requests_per_sec",
+                UserStatsValue::Float(req_per_sec),
+            );
             update_stats(
                 state,
                 event_manager,
@@ -605,6 +643,25 @@ where
                 UserStatsValue::Number(self.performed_requests),
             );
 
+            update_stats(
+                state,
+                event_manager,
+                "server_error_sequences",
+                UserStatsValue::Number(self.server_error_sequences),
+            );
+            update_stats(
+                state,
+                event_manager,
+                "validation_error_sequences",
+                UserStatsValue::Number(self.validation_error_sequences),
+            );
+            update_stats(
+                state,
+                event_manager,
+                "timed_out_sequences",
+                UserStatsValue::Number(self.timed_out_sequences),
+            );
+
             // send a short summary of the sequence currently being fuzzed, so the
             // monitor can show users which requests are actively being tested
             update_stats(
@@ -614,11 +671,13 @@ where
                 UserStatsValue::String(Cow::Owned(summarize_sequence(input))),
             );
 
-            let (seq_per_sec, req_per_sec) = self.current_window_rates();
-            self.write_stats_snapshot(state, seq_per_sec, req_per_sec);
+            if current_instant.duration_since(self.last_snapshot_time)
+                >= Duration::from_secs(STATS_SNAPSHOT_INTERVAL_SECS)
+            {
+                self.write_stats_snapshot(state, seq_per_sec, req_per_sec);
+                self.last_snapshot_time = current_instant;
+            }
             self.last_window_time = current_instant;
-            self.last_window_seqs = self.inputs_tested;
-            self.last_window_reqs = self.performed_requests;
         }
 
         self.reporter.report_coverage(
@@ -663,7 +722,7 @@ where
             e_covered.try_into().unwrap_or(u32::MAX),
             e_total.try_into().unwrap_or(u32::MAX),
         );
-        let (seq_per_sec, req_per_sec) = self.current_window_rates();
+        let (seq_per_sec, req_per_sec) = self.current_window_rates(Instant::now());
         self.write_stats_snapshot(state, seq_per_sec, req_per_sec);
     }
 

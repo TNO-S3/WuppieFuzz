@@ -56,6 +56,7 @@ mod recursion;
 mod reporting;
 mod reproducer;
 mod state;
+pub mod tui;
 mod types;
 mod wuppie_version;
 
@@ -126,6 +127,11 @@ pub fn setup_logging(clargs: &Configuration) {
             Builder::from_env(Env::default())
                 .filter_level(clargs.log_level)
                 .init();
+        }
+        OutputFormat::Tui => {
+            if let Err(e) = tui::init(clargs.log_level) {
+                eprintln!("Failed to initialise the TUI logger: {e}");
+            }
         }
     }
 }
