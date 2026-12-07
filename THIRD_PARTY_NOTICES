@@ -91,7 +91,7 @@ Copyright notices (differences from the text above):
 - futures-channel, futures-core, futures-executor, futures-io, futures-macro, futures-sink, futures-task, futures-util:
     Copyright (c) 2016 Alex Crichton
     Copyright (c) 2017 The Tokio Authors
-- windows, windows-collections, windows-core, windows-future, windows-implement, windows-interface, windows-link, windows-numerics, windows-registry, windows-result, windows-strings, windows-sys, windows-threading:
+- windows, windows-collections, windows-core, windows-future, windows-implement, windows-interface, windows-link, windows-numerics, windows-registry, windows-result, windows-strings, windows-sys, windows-targets, windows-threading, windows_x86_64_gnu, windows_x86_64_msvc:
     Copyright (c) Microsoft Corporation.
 - reqwest:
     Copyright 2016 Sean McArthur
@@ -388,7 +388,10 @@ Components:
 - windows-result
 - windows-strings
 - windows-sys
+- windows-targets
 - windows-threading
+- windows_x86_64_gnu
+- windows_x86_64_msvc
 - yaml_serde
 - zerocopy
 - zeroize
