@@ -348,8 +348,8 @@ impl EndpointCoverageClient {
                 operation
                     .responses
                     .as_ref()
-                    .unwrap()
-                    .keys()
+                    .into_iter()
+                    .flat_map(|responses| responses.keys())
                     .map(move |status| (Method::from(&method), path.to_owned(), status.clone()))
             })
             // Mark them all as un-covered
