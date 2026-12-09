@@ -51,11 +51,7 @@
 //! ```
 
 use std::{
-    borrow::Cow,
-    collections::{
-        BTreeMap,
-        btree_map::{Iter, ValuesMut},
-    },
+    collections::{BTreeMap, btree_map::ValuesMut},
     fs::File,
     hash::{BuildHasher, Hash, Hasher},
     io::Read,
@@ -390,22 +386,6 @@ impl std::fmt::Display for OpenApiRequest {
 #[derive(Clone, serde::Serialize, serde::Deserialize, Debug, Hash)]
 pub struct OpenApiInput(pub Vec<OpenApiRequest>);
 
-pub enum IterWrapper<'a> {
-    WithOption(Option<&'a ParameterContents>),
-    WithIter(Iter<'a, String, ParameterContents>),
-}
-
-impl<'a> Iterator for IterWrapper<'a> {
-    type Item = (Cow<'a, String>, &'a ParameterContents);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            IterWrapper::WithOption(o) => o.take().map(|c| (Cow::Owned(String::new()), c)),
-            IterWrapper::WithIter(i) => i.next().map(|(s, c)| (Cow::Borrowed(s), c)),
-        }
-    }
-}
-
 pub enum ParamContentsAtLevel0Wrapper<'a> {
     SimpleOption(Option<&'a mut ParameterContents>),
     InObject(ValuesMut<'a, String, ParameterContents>),
@@ -488,89 +468,6 @@ impl OpenApiInput {
             })
     }
 
-    /// This returns all reference parameters as (source, target) addressings.
-    pub(crate) fn reference_parameters(
-        &self,
-    ) -> impl Iterator<Item = (ParameterAddressing, ParameterAddressing)> + '_ {
-        self.0
-            .iter()
-            .enumerate()
-            .flat_map(move |(request_idx, openapi_request)| {
-                // For each input, collect any named parameters ...
-                openapi_request
-                    .parameters
-                    .iter()
-                    // .map(|((n, k), v)| (Cow::Borrowed(n), *k, v))
-                    .map(|((n, k), v)| (Cow::Borrowed(n), *k, v))
-                    //.. then add any fields from the body as well ..
-                    .chain(
-                        // TODO: also return nested (reference) parameters
-                        match &openapi_request.body {
-                            Body::Empty => IterWrapper::WithOption(None),
-                            Body::TextPlain(text) => IterWrapper::WithOption(Some(text)),
-                            Body::ApplicationJson(contents)
-                            | Body::XWwwFormUrlencoded(contents) => match contents {
-                                ParameterContents::Object(obj_params) => {
-                                    IterWrapper::WithIter(obj_params.iter())
-                                }
-                                ParameterContents::OReference(..) => {
-                                    IterWrapper::WithOption(Some(contents))
-                                }
-                                ParameterContents::IReference(..) => {
-                                    IterWrapper::WithOption(Some(contents))
-                                }
-                                _ => IterWrapper::WithOption(None),
-                            },
-                        }
-                        .map(|(n, v)| (n, ParameterKind::Body, v)),
-                    )
-                    // Only preserve references
-                    .filter_map(|(n, k, v)| match v {
-                        ParameterContents::OReference(OReference {
-                            request_index,
-                            parameter_access,
-                        })
-                        | ParameterContents::IReference(IReference {
-                            request_index,
-                            parameter_access,
-                        }) => Some(((n, k), (request_index, parameter_access))),
-
-                        _ => None,
-                    })
-                    // Turn parameter name (here still a String) into ParameterAccess
-                    // and return the (request, target) ParameterAddressing tuple.
-                    .map(move |((n, parameter_kind), (ti, tn))| {
-                        (
-                            ParameterAddressing::new(
-                                request_idx,
-                                match parameter_kind {
-                                    ParameterKind::Path => ParameterAccess::Request(
-                                        RequestParameterAccess::Path(n.clone().into_owned()),
-                                    ),
-                                    ParameterKind::Query => ParameterAccess::Request(
-                                        RequestParameterAccess::Query(n.clone().into_owned()),
-                                    ),
-                                    ParameterKind::Header => ParameterAccess::Request(
-                                        RequestParameterAccess::Header(n.clone().into_owned()),
-                                    ),
-                                    ParameterKind::Cookie => ParameterAccess::Request(
-                                        RequestParameterAccess::Cookie(n.clone().into_owned()),
-                                    ),
-                                    ParameterKind::Body => {
-                                        ParameterAccess::Request(RequestParameterAccess::Body(
-                                            ParameterAccessElements::from_elements(&[n
-                                                .into_owned()
-                                                .into()]),
-                                        ))
-                                    }
-                                },
-                            ),
-                            ParameterAddressing::new(*ti, tn.to_owned()),
-                        )
-                    })
-            })
-    }
-
     /// Returns an iterator that yields all (named) return value names from all
     /// requests, along with the index of the request they appear in.
     pub(crate) fn return_values(&self, api: &Spec) -> Vec<ParameterAddressing> {
@@ -613,111 +510,15 @@ impl OpenApiInput {
             .collect()
     }
 
-    /// Checks whether all references in the OpenApiInput refer to parameters that exist.
-    /// Replaces broken references by random data.
+    /// Replaces references to requests that are no longer in the series by random data.
+    /// Covers references anywhere: named parameters, nested in a body, or the whole body.
     pub fn fix_broken_references<R>(&mut self, rand: &mut R)
     where
         R: Rand,
     {
-        let to_replace: Vec<_> = self
-            .reference_parameters()
-            .filter(
-                // Select broken references: source- or target-request does not exist or the source
-                // request no longer has the reference parameter accessible.
-                // We do not have the response available at this point, so we cannot check whether
-                // the reference will actually be resolvable when we get the response.
-                |(src_addressing, target_addressing)| match (
-                    self.0.clone().get_mut(src_addressing.request_index),
-                    self.0.clone().get(target_addressing.request_index),
-                ) {
-                    (None, None) | (None, Some(_)) | (Some(_), None) => true,
-                    (Some(src), Some(_)) => src
-                        .get_mut_parameter(src_addressing.access.unwrap_request_variant())
-                        .is_none(),
-                },
-            )
-            // Reference is broken - replace (later... borrow checker forbids doing it here
-            // since it can't verify we don't mess up the loop from reference_parameters)
-            .map(|(source_addressing, _)| source_addressing)
-            .collect();
-
-        for src_addressing in to_replace {
-            let idx = src_addressing.request_index;
-            let parameter_access = src_addressing.access;
-            match &parameter_access {
-                ParameterAccess::Response(_response_parameter_access) => {
-                    unreachable!("References only occur in Request variants.");
-                }
-                ParameterAccess::Request(request_access) => match request_access {
-                    RequestParameterAccess::Body(parameter_access_elements) => {
-                        match &mut self.0[idx].body {
-                            Body::Empty | Body::TextPlain(_) => {
-                                log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement,
-                                but the body is Empty or TextPlain!");
-                                continue;
-                            }
-                            Body::ApplicationJson(contents)
-                            | Body::XWwwFormUrlencoded(contents) => match contents {
-                                ParameterContents::Object(_obj_param) => {
-                                    let resolved =
-                                        contents.resolve_mut(parameter_access_elements).unwrap();
-                                    resolved.break_reference_if_target(rand, |_| true);
-                                }
-                                ParameterContents::OReference(OReference {
-                                    request_index,
-                                    parameter_access,
-                                }) => {
-                                    log::warn!("Marked body parameter in response {idx} with name {parameter_access} for replacement.
-                                    The body's immediate contents are however an (unnamed) reference, pointing to a parameter
-                                    with name {parameter_access} in response {request_index}.");
-                                    continue;
-                                }
-
-                                ParameterContents::IReference(IReference {
-                                    request_index,
-                                    parameter_access,
-                                }) => {
-                                    log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement.
-                                    The body's immediate contents are however an (unnamed) reference, pointing to a parameter
-                                    with name {parameter_access} in request {request_index}.");
-                                    continue;
-                                }
-                                ParameterContents::Array(arr_param) => {
-                                    for elem in arr_param.iter() {
-                                        if let ParameterContents::OReference { .. } = elem {
-                                            log::warn!("Array contains reference, but we cannot identify this with
-                                    request_idx, name, parameter_kind triplet. Therefore we cannot resolve the reference.");
-                                        }
-                                    }
-                                    continue;
-                                }
-                                ParameterContents::LeafValue(_) => {
-                                    log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement,
-                                        but the body is a LeafValue: {contents}");
-                                    continue;
-                                }
-                                ParameterContents::Bytes(_) => {
-                                    log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement,
-                                        but the body is of type Bytes: {contents}");
-                                    continue;
-                                }
-                            },
-                        }
-                    }
-                    // RequestParameterAccess::Query(_) => todo!(),
-                    // RequestParameterAccess::Path(_) => todo!(),
-                    // RequestParameterAccess::Header(_) => todo!(),
-                    // RequestParameterAccess::Cookie(_) => todo!(),
-                    _ => self.0[idx]
-                        .parameters
-                        .get_mut(&(
-                            parameter_access.simple_name().to_string(),
-                            (&parameter_access).into(),
-                        ))
-                        .unwrap()
-                        .break_reference_if_target(rand, |_| true),
-                },
-            }
+        let len = self.0.len();
+        for (_, param) in self.parameter_filter(&|v| v.is_reference()) {
+            param.break_reference_if_target(rand, |target| target >= len);
         }
     }
 
