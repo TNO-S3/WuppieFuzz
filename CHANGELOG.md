@@ -6,6 +6,8 @@
 
 ## Fixes
 
+- Treat an operation without `responses` (optional in OpenAPI 3.1) as declaring no statuses, instead of panicking at startup
+
 # v1.8.1 (2026-11-10)
 
 ## Highlights
