@@ -890,10 +890,6 @@ fn interesting_values_for_type(
                                 .collect(),
                         )],
                         SchemaType::Array => {
-                            // The 'items' specification is required according to the spec, but
-                            // we still get an Option and a possibly broken reference and what not.
-                            // Extract any usable specification of an item, and make an example.
-
                             // If examples are provided in the API, take the easy way out and use those.
                             if let Some(provided_example) = &schema.example {
                                 return vec![provided_example.clone()];
@@ -901,20 +897,40 @@ fn interesting_values_for_type(
                                 return schema.examples.clone();
                             }
 
-                            let items_schema = schema
-                                .items
-                                .as_deref()
-                                .expect("Array-schema should have a schema for its items.");
-                            let item_value =
-                                example_value_for_schema(api, items_schema, recursion_depth + 1)
-                                    .unwrap_or_default();
-                            // Repeat the example. If a maximum number of array elements is specified,
-                            // we use that many, otherwise the minimum number, otherwise 3.
-                            vec![Value::Array(vec![
-                                item_value;
-                                schema.max_items.or(schema.min_items).unwrap_or(3)
-                                    as usize
-                            ])]
+                            let mut values: Vec<Value> = schema
+                                .prefix_items
+                                .iter()
+                                .map(|s| {
+                                    example_value_for_schema(api, s, recursion_depth + 1)
+                                        .unwrap_or_default()
+                                })
+                                .collect();
+                            // `maxItems` may cut the tuple. `prefixItems` positions are optional.
+                            if let Some(max_items) = schema.max_items {
+                                values.truncate(max_items as usize);
+                            }
+                            // `items: false` allows no elements after the tuple.
+                            if matches!(
+                                schema.items.as_deref(),
+                                Some(Schema::Boolean(BooleanSchema(false)))
+                            ) {
+                                return vec![Value::Array(values)];
+                            }
+                            let item_value = schema.items.as_deref().map(|s| {
+                                example_value_for_schema(api, s, recursion_depth + 1)
+                                    .unwrap_or_default()
+                            });
+                            // The `prefixItems` examples come first. The `items` example, or null
+                            // without `items`, fills the rest up to `maxItems`, else `minItems`,
+                            // else 3 elements. With neither `items` nor a bound, the array is just
+                            // the tuple.
+                            let len = match (schema.max_items.or(schema.min_items), &item_value) {
+                                (Some(n), _) => (n as usize).max(values.len()),
+                                (None, Some(_)) => 3.max(values.len()),
+                                (None, None) => values.len(),
+                            };
+                            values.resize(len, item_value.unwrap_or_default());
+                            vec![Value::Array(values)]
                         }
                         SchemaType::Boolean => vec![Value::Bool(true), Value::Bool(false)],
                         SchemaType::Null => vec![Value::Null],
@@ -1025,14 +1041,9 @@ fn example_value_for_type(
                 })
                 .collect(),
         )),
-        SchemaType::Array => {
-            // The 'items' specification is required according to the spec, but
-            // we still get an Option and a possibly broken reference and what not.
-            // Extract any usable specification of an item, and make an example.
-            interesting_values_for_type(api, schema, recursion_depth + 1)
-                .into_iter()
-                .next()
-        }
+        SchemaType::Array => interesting_values_for_type(api, schema, recursion_depth + 1)
+            .into_iter()
+            .next(),
         SchemaType::Boolean => Some(Value::Bool(true)),
         SchemaType::Null => Some(Value::Null),
     }
