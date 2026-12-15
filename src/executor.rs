@@ -73,6 +73,12 @@ fn duration_as_us(start: Instant) -> u64 {
 
 type FuzzerState = crate::state::OpenApiFuzzerState<OpenApiInput>;
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ExecutionCounts {
+    pub(crate) sequences: usize,
+    pub(crate) requests: u64,
+}
+
 #[derive(Default)]
 struct KnownCorpusInputs {
     seen_hashes: HashSet<u64>,
@@ -126,7 +132,6 @@ where
     manual_interrupt: Arc<AtomicBool>,
     maybe_timeout_secs: Option<Duration>,
     starting_time: Option<Instant>,
-
     // Logging stats
     inputs_tested: usize,
     performed_requests: u64,
@@ -236,7 +241,6 @@ where
             manual_interrupt: setup_interrupt()?,
             maybe_timeout_secs: config.timeout.map(|t| Duration::from_secs(t.get())),
             starting_time: None,
-
             inputs_tested: 0,
             performed_requests: 0,
             last_window_time: Instant::now(),
@@ -733,8 +737,17 @@ where
 
     /// Records the current time as the start time of the fuzzing campaign,
     /// and starts checking whether the timeout (`--timeout`) has expired.
-    pub fn start_timer(&mut self) {
-        self.starting_time = Some(Instant::now())
+    pub fn start_timer(&mut self) -> Instant {
+        let start = Instant::now();
+        self.starting_time = Some(start);
+        start
+    }
+
+    pub(crate) fn execution_counts(&self) -> ExecutionCounts {
+        ExecutionCounts {
+            sequences: self.inputs_tested,
+            requests: self.performed_requests,
+        }
     }
 
     /// Generates a WFC-compliant `report.json` summarizing the fuzzing campaign,

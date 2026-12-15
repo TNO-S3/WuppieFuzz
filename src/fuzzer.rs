@@ -3,7 +3,7 @@ use std::ptr::write_volatile;
 use std::{
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result};
@@ -37,7 +37,7 @@ use crate::{
     executor::SequenceExecutor,
     initial_corpus::minimize_corpus,
     input::OpenApiInput,
-    monitors::construct_event_mgr,
+    monitors::{PhaseSummary, construct_event_mgr, log_campaign_summary},
     openapi::{parse_api_spec, spec::Spec},
     openapi_mutator::havoc_mutations_openapi,
     reporting::generate_report_path,
@@ -144,11 +144,19 @@ pub fn fuzz() -> Result<()> {
     )?;
 
     // Minimize corpus
+    let minimization_counts = executor.execution_counts();
+    let minimization_start = Instant::now();
     minimize_corpus(&mut mgr, minimizer, &mut state, &mut fuzzer, &mut executor)
         .context("Error during corpus minimization")?;
+    let minimization = PhaseSummary::new(
+        minimization_start.elapsed(),
+        minimization_counts,
+        executor.execution_counts(),
+    );
 
     log::debug!("Start fuzzing loop");
-    executor.start_timer();
+    let fuzzing_counts = executor.execution_counts();
+    let fuzzing_start = executor.start_timer();
     loop {
         executor.drain_otel_promotions(&mut fuzzer, &mut state, &mut mgr)?;
 
@@ -174,6 +182,13 @@ pub fn fuzz() -> Result<()> {
             error!("Err: failed to fire event{e:?}")
         }
     }
+
+    let fuzzing = PhaseSummary::new(
+        fuzzing_start.elapsed(),
+        fuzzing_counts,
+        executor.execution_counts(),
+    );
+    log_campaign_summary(&minimization, &fuzzing);
 
     // Coverage reporting
     if matches!(
