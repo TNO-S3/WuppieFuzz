@@ -29,6 +29,30 @@ pub(crate) struct PhaseSummary {
     counts: ExecutionCounts,
 }
 
+fn format_summary_duration(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds == 0 && !duration.is_zero() {
+        if duration < Duration::from_millis(1) {
+            return "<0.001s".to_string();
+        }
+        return format!("{:.3}s", duration.as_secs_f64());
+    }
+
+    let days = seconds / 86_400;
+    let hours = (seconds / 3_600) % 24;
+    let minutes = (seconds / 60) % 60;
+    let seconds = seconds % 60;
+    if days > 0 {
+        format!("{days}d {hours}h {minutes}m {seconds}s")
+    } else if hours > 0 {
+        format!("{hours}h {minutes}m {seconds}s")
+    } else if minutes > 0 {
+        format!("{minutes}m {seconds}s")
+    } else {
+        format!("{seconds}s")
+    }
+}
+
 impl PhaseSummary {
     pub(crate) fn new(duration: Duration, start: ExecutionCounts, end: ExecutionCounts) -> Self {
         Self {
@@ -62,8 +86,10 @@ impl PhaseSummary {
             )
         };
         format!(
-            "[Fuzzing campaign summary] {phase}: time: {seconds:.3}s, executed sequences: {}, requests: {}, {rates}",
-            self.counts.sequences, self.counts.requests,
+            "[Fuzzing campaign summary] {phase}: time: {}, executed sequences: {}, requests: {}, {rates}",
+            format_summary_duration(self.duration),
+            self.counts.sequences,
+            self.counts.requests,
         )
     }
 }
@@ -97,14 +123,31 @@ mod phase_summary_tests {
         let fuzzing = PhaseSummary::new(Duration::from_secs(4), after_minimization, end);
 
         assert!(minimization.format("minimization").contains(
-            "time: 2.000s, executed sequences: 4, requests: 6, avg seq/sec: 2.0, avg req/sec: 3.0"
+            "time: 2s, executed sequences: 4, requests: 6, avg seq/sec: 2.0, avg req/sec: 3.0"
         ));
         assert!(fuzzing.format("fuzzing").contains(
-            "time: 4.000s, executed sequences: 20, requests: 30, avg seq/sec: 5.0, avg req/sec: 7.5"
+            "time: 4s, executed sequences: 20, requests: 30, avg seq/sec: 5.0, avg req/sec: 7.5"
         ));
         assert!(minimization.combined(&fuzzing).format("total").contains(
-            "time: 6.000s, executed sequences: 24, requests: 36, avg seq/sec: 4.0, avg req/sec: 6.0"
+            "time: 6s, executed sequences: 24, requests: 36, avg seq/sec: 4.0, avg req/sec: 6.0"
         ));
+    }
+
+    #[test]
+    fn durations_omit_leading_zero_units_but_keep_lower_units() {
+        for (duration, expected) in [
+            (Duration::ZERO, "0s"),
+            (Duration::from_nanos(1), "<0.001s"),
+            (Duration::from_millis(25), "0.025s"),
+            (Duration::from_secs(59), "59s"),
+            (Duration::from_secs(60), "1m 0s"),
+            (Duration::from_secs(720), "12m 0s"),
+            (Duration::from_secs(3_600), "1h 0m 0s"),
+            (Duration::from_secs(86_400), "1d 0h 0m 0s"),
+            (Duration::from_secs(95_696), "1d 2h 34m 56s"),
+        ] {
+            assert_eq!(format_summary_duration(duration), expected);
+        }
     }
 
     #[test]
