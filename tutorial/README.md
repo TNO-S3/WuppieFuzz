@@ -258,16 +258,18 @@ authentication, as done with the following command:
 wuppiefuzz verify-auth --authentication login.yaml --header header.yaml --openapi-spec openapi.json
 ```
 
-If the authentication is successful, this should print a large number of debug
-statements. To reduce this logging, run the above command with the
-`--log-level=warn` parameter.
+To reduce logging, run the above command with the `--log-level=warn` parameter.
 
-The `verify-auth` module will verify authentication by trying all endpoints and
-methods described in the OpenAPI spec. It will consider the authentication
-attempt successful if it does not return a `403 Forbidden` HTTP status code for
-any of the endpoints. Depending on how well an API is designed, however, this
-feature may not always be reliable if an API does not return 403 codes for
-failed authentication.
+The `verify-auth` module will verify authentication by sending a GET request to
+every path described in the OpenAPI spec. It will consider the authentication attempt
+successful if it does not return a `401 Unauthorized` HTTP status code for any
+of the endpoints. When an endpoint does return 401, the request and response
+are printed to help you debug the authentication setup. Depending on how well an
+API is designed, however, this check may not always be reliable if an API does
+not return 401 codes for failed authentication. Add the `-v` flag to print
+the request and response for every endpoint, so you can check by inspection
+that authentication really succeeded. Response bodies are cut off after 1 KiB;
+use `-vv` to print them in full.
 
 See the documentation for setting up authentication [here](../authentication.md)
 for more info.

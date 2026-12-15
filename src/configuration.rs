@@ -81,6 +81,10 @@ pub enum Commands {
         /// Log level to output. This flag takes precedence over the environment variable. [possible values: off, error, warn, debug, info, trace]
         #[arg(value_parser = clap::value_parser!(log::LevelFilter), long, value_enum, env = "LOG_LEVEL", ignore_case = true)]
         log_level: Option<log::LevelFilter>,
+        /// Print the request and response of every endpoint, not only of failed ones.
+        /// Response bodies are cut off after 1 KiB; repeat the flag (-vv) to print them in full.
+        #[arg(short, long, action = clap::ArgAction::Count)]
+        verbose: u8,
     },
     /// Generate a starting corpus and write it to a directory, then exit
     OutputCorpus {
