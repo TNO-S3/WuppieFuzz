@@ -4,7 +4,7 @@
 
 ## Features
 
-- `verify-auth` now prints the request and response of the endpoint that failed authentication, and of every endpoint with the new `-v` flag (`-vv` for full response bodies) in [#31](https://github.com/TNO-S3/WuppieFuzz/issues/31)
+- `verify-auth` now prints the request and response of the endpoint that failed authentication, and of every endpoint with the new `-v` flag (`-vv` for full response bodies) in [#432](https://github.com/TNO-S3/WuppieFuzz/pull/432)
 
 ## Fixes
 
