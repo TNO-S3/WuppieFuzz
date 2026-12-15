@@ -4,6 +4,8 @@
 
 ## Features
 
+- `verify-auth` now prints the request and response of the endpoint that failed authentication, and of every endpoint with the new `-v` flag (`-vv` for full response bodies) in [#432](https://github.com/TNO-S3/WuppieFuzz/pull/432)
+
 ## Fixes
 
 - Treat an operation without `responses` (optional in OpenAPI 3.1) as declaring no statuses, instead of panicking at startup in [#430](https://github.com/TNO-S3/WuppieFuzz/pull/430)

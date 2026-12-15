@@ -72,7 +72,7 @@ pub fn main() -> Result<()> {
         Commands::Version => Ok(wuppie_version::print_version()),
         Commands::License => Ok(wuppie_version::print_license()),
         Commands::Sbom => Ok(wuppie_version::print_sbom()),
-        Commands::VerifyAuth { .. } => {
+        Commands::VerifyAuth { verbose, .. } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
             // let mut api = get_api_spec(config.openapi_spec.as_ref().unwrap())?;
@@ -87,7 +87,7 @@ pub fn main() -> Result<()> {
                     extensions: Default::default(),
                 }];
             }
-            authentication::verify_authentication(*api)
+            authentication::verify_authentication(*api, *verbose)
         }
         Commands::OutputCorpus {
             corpus_directory,
