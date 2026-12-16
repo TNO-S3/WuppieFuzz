@@ -265,8 +265,103 @@ impl<'de> Deserialize<'de> for ParameterContents {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
-    use crate::input::{OpenApiInput, parameter::SimpleValue};
+    use crate::{
+        input::{OpenApiInput, parameter::SimpleValue},
+        parameter_access::{
+            ParameterAccess, ParameterAccessElement, ParameterAccessElements,
+            RequestParameterAccess, ResponseParameterAccess,
+        },
+    };
+    use libafl::inputs::Input;
+
+    fn assert_generated_request_reference(input: &OpenApiInput) {
+        assert_eq!(input.0.len(), 3);
+        assert_eq!(input.0[1].path, "/avatars/credit-cards/{code}");
+        let quality = input.0[1]
+            .parameters
+            .get(&("quality".to_string(), ParameterKind::Query));
+        match quality {
+            Some(ParameterContents::IReference(reference)) => {
+                assert_eq!(reference.request_index, 0);
+                assert_eq!(
+                    reference.parameter_access,
+                    ParameterAccess::Request(RequestParameterAccess::Query("quality".to_string()))
+                );
+            }
+            other => panic!("unexpected quality parameter: {other:?}"),
+        }
+    }
+
+    fn assert_generated_response_reference(input: &OpenApiInput) {
+        assert_eq!(input.0.len(), 2);
+        let Body::ApplicationJson(ParameterContents::Object(first_body)) = &input.0[0].body else {
+            panic!("unexpected first request body: {:?}", input.0[0].body);
+        };
+        assert!(matches!(
+            first_body.get("email"),
+            Some(ParameterContents::LeafValue(SimpleValue::String(value))) if value == "null"
+        ));
+        let Body::ApplicationJson(ParameterContents::Object(second_body)) = &input.0[1].body else {
+            panic!("unexpected second request body: {:?}", input.0[1].body);
+        };
+        match second_body.get("secret") {
+            Some(ParameterContents::OReference(reference)) => {
+                assert_eq!(reference.request_index, 0);
+                assert_eq!(
+                    reference.parameter_access,
+                    ParameterAccess::Response(ResponseParameterAccess::Body(
+                        ParameterAccessElements(vec![ParameterAccessElement::Name(
+                            "secret".to_string()
+                        )])
+                    ))
+                );
+            }
+            other => panic!("unexpected secret parameter: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn generated_corpus_fixtures_preserve_references_on_round_trip() {
+        for (filename, check) in [
+            (
+                "generated-request-reference.yaml",
+                assert_generated_request_reference as fn(&OpenApiInput),
+            ),
+            (
+                "generated-response-reference.yaml",
+                assert_generated_response_reference as fn(&OpenApiInput),
+            ),
+        ] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src/input/fixtures")
+                .join(filename);
+            let input = OpenApiInput::from_file(path).expect("parse generated corpus");
+            check(&input);
+            let output = tempfile::NamedTempFile::new().expect("create output file");
+            input.to_file(output.path()).expect("serialize corpus");
+            let round_trip =
+                OpenApiInput::from_file(output.path()).expect("parse serialized corpus");
+            check(&round_trip);
+        }
+    }
+
+    #[test]
+    fn corpus_raw_bytes_survive_round_trip() {
+        let yaml = "- method: POST\n  path: /upload\n  body:\n    TextPlain: !RawBytes AAECA/8=\n";
+        let input: OpenApiInput = serde_yaml::from_str(yaml).expect("parse corpus");
+        let serialized = serde_yaml::to_string(&input).expect("serialize corpus");
+        let round_trip: OpenApiInput =
+            serde_yaml::from_str(&serialized).expect("parse serialized corpus");
+        for parsed in [&input, &round_trip] {
+            assert!(matches!(
+                &parsed.0[0].body,
+                Body::TextPlain(ParameterContents::Bytes(bytes)) if bytes == &[0, 1, 2, 3, 255]
+            ));
+        }
+    }
 
     #[test]
     fn direct_string_body_serializes_without_nested_enum_error() {
