@@ -1,0 +1,22 @@
+- method: POST
+  path: /account/recovery
+  body:
+    ApplicationJson:
+      email: !String 'null'
+      url: !String 'null'
+- method: PUT
+  path: /account/recovery
+  body:
+    ApplicationJson:
+      password: !String 'null'
+      passwordAgain: !String 'null'
+      secret: !ReferenceToEarlierResponse
+        response: 0
+        parameter_access: !Response
+          Body:
+          - !Name secret
+      userId: !ReferenceToEarlierResponse
+        response: 0
+        parameter_access: !Response
+          Body:
+          - !Name userId

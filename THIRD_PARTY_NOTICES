@@ -325,7 +325,6 @@ Components:
 - serde_json
 - serde_spanned
 - serde_urlencoded
-- serde_yaml
 - shlex
 - shmem_providers
 - simdutf8
@@ -714,7 +713,6 @@ Components:
 - tracing-core
 - try-lock
 - tuple_list
-- unsafe-libyaml
 - urlencoding
 - virtue
 - walkdir
