@@ -1,4 +1,12 @@
 rules:
+  # cargo-dist 0.32.0 generates this reusable-workflow call and secret forwarding.
+  # The called workflow does not access repository secrets.
+  secrets-inherit:
+    ignore:
+      - release.yml
+  self-repository:
+    ignore:
+      - release.yml
   template-injection:
     ignore:
       - release.yml
