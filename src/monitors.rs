@@ -1,7 +1,11 @@
 //! Coverage monitor for Wuppiefuzz. It defines how statistics are printed to the terminal
 //! while fuzzing, and tracks the time consumed.
 
-use std::{borrow::Cow, fmt, time::Instant};
+use std::{
+    borrow::Cow,
+    fmt,
+    time::{Duration, Instant},
+};
 
 use libafl::{
     alloc::fmt::Debug,
@@ -16,8 +20,150 @@ use serde_json::json;
 
 use crate::{
     configuration::{Configuration, OutputFormat},
+    executor::ExecutionCounts,
     types::EventManagerType,
 };
+
+pub(crate) struct PhaseSummary {
+    duration: Duration,
+    counts: ExecutionCounts,
+}
+
+fn format_summary_duration(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds == 0 && !duration.is_zero() {
+        if duration < Duration::from_millis(1) {
+            return "<0.001s".to_string();
+        }
+        return format!("{:.3}s", duration.as_secs_f64());
+    }
+
+    let days = seconds / 86_400;
+    let hours = (seconds / 3_600) % 24;
+    let minutes = (seconds / 60) % 60;
+    let seconds = seconds % 60;
+    if days > 0 {
+        format!("{days}d {hours}h {minutes}m {seconds}s")
+    } else if hours > 0 {
+        format!("{hours}h {minutes}m {seconds}s")
+    } else if minutes > 0 {
+        format!("{minutes}m {seconds}s")
+    } else {
+        format!("{seconds}s")
+    }
+}
+
+impl PhaseSummary {
+    pub(crate) fn new(duration: Duration, start: ExecutionCounts, end: ExecutionCounts) -> Self {
+        Self {
+            duration,
+            counts: ExecutionCounts {
+                sequences: end.sequences - start.sequences,
+                requests: end.requests - start.requests,
+            },
+        }
+    }
+
+    fn combined(&self, other: &Self) -> Self {
+        Self {
+            duration: self.duration + other.duration,
+            counts: ExecutionCounts {
+                sequences: self.counts.sequences + other.counts.sequences,
+                requests: self.counts.requests + other.counts.requests,
+            },
+        }
+    }
+
+    fn format(&self, phase: &str) -> String {
+        let seconds = self.duration.as_secs_f64();
+        let rates = if seconds == 0.0 {
+            "avg seq/sec: n/a, avg req/sec: n/a".to_string()
+        } else {
+            format!(
+                "avg seq/sec: {:.1}, avg req/sec: {:.1}",
+                self.counts.sequences as f64 / seconds,
+                self.counts.requests as f64 / seconds
+            )
+        };
+        format!(
+            "[Fuzzing campaign summary] {phase}: time: {}, executed sequences: {}, requests: {}, {rates}",
+            format_summary_duration(self.duration),
+            self.counts.sequences,
+            self.counts.requests,
+        )
+    }
+}
+
+pub(crate) fn log_campaign_summary(minimization: &PhaseSummary, fuzzing: &PhaseSummary) {
+    let total = minimization.combined(fuzzing);
+    log::info!("{}", minimization.format("corpus minimization"));
+    log::info!("{}", fuzzing.format("fuzzing"));
+    log::info!("{}", total.format("total measured phases"));
+}
+
+#[cfg(test)]
+mod phase_summary_tests {
+    use super::*;
+
+    #[test]
+    fn phase_and_combined_rates_use_matching_counts_and_durations() {
+        let start = ExecutionCounts {
+            sequences: 10,
+            requests: 20,
+        };
+        let after_minimization = ExecutionCounts {
+            sequences: 14,
+            requests: 26,
+        };
+        let end = ExecutionCounts {
+            sequences: 34,
+            requests: 56,
+        };
+        let minimization = PhaseSummary::new(Duration::from_secs(2), start, after_minimization);
+        let fuzzing = PhaseSummary::new(Duration::from_secs(4), after_minimization, end);
+
+        assert!(minimization.format("minimization").contains(
+            "time: 2s, executed sequences: 4, requests: 6, avg seq/sec: 2.0, avg req/sec: 3.0"
+        ));
+        assert!(fuzzing.format("fuzzing").contains(
+            "time: 4s, executed sequences: 20, requests: 30, avg seq/sec: 5.0, avg req/sec: 7.5"
+        ));
+        assert!(minimization.combined(&fuzzing).format("total").contains(
+            "time: 6s, executed sequences: 24, requests: 36, avg seq/sec: 4.0, avg req/sec: 6.0"
+        ));
+    }
+
+    #[test]
+    fn durations_omit_leading_zero_units_but_keep_lower_units() {
+        for (duration, expected) in [
+            (Duration::ZERO, "0s"),
+            (Duration::from_nanos(1), "<0.001s"),
+            (Duration::from_millis(25), "0.025s"),
+            (Duration::from_secs(59), "59s"),
+            (Duration::from_secs(60), "1m 0s"),
+            (Duration::from_secs(720), "12m 0s"),
+            (Duration::from_secs(3_600), "1h 0m 0s"),
+            (Duration::from_secs(86_400), "1d 0h 0m 0s"),
+            (Duration::from_secs(95_696), "1d 2h 34m 56s"),
+        ] {
+            assert_eq!(format_summary_duration(duration), expected);
+        }
+    }
+
+    #[test]
+    fn zero_duration_rates_are_unavailable() {
+        let summary = PhaseSummary::new(
+            Duration::ZERO,
+            ExecutionCounts::default(),
+            ExecutionCounts::default(),
+        );
+        assert!(
+            summary
+                .format("empty")
+                .contains("avg seq/sec: n/a, avg req/sec: n/a")
+        );
+    }
+}
 
 /// Constructs an event manager
 pub fn construct_event_mgr() -> EventManagerType {

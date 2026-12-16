@@ -5,6 +5,7 @@
 ## Features
 
 - `verify-auth` now prints the request and response of the endpoint that failed authentication, and of every endpoint with the new `-v` flag (`-vv` for full response bodies) in [#432](https://github.com/TNO-S3/WuppieFuzz/pull/432)
+- Before generating reports, log durations, execution and request counts, and average rates separately for corpus minimization and fuzzing, as well as a total for those measured phases, in [#433](https://github.com/TNO-S3/WuppieFuzz/pull/433)
 
 ## Fixes
 
