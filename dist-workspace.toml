@@ -9,6 +9,21 @@ pr-run-mode = "plan"
 cargo-dist-version = "0.32.0"
 # CI backends to support
 ci = "github"
+# Use a draft release and tag from Release Please, then dispatch this workflow
+# explicitly because GITHUB_TOKEN-created tags do not start tag-push workflows.
+dispatch-releases = true
+# Release Please creates the draft release; dist uploads the built artifacts.
+create-release = false
+# Embed the resolved Cargo dependency graph in release binaries for SBOM scans.
+cargo-auditable = true
+# Attest built release artifacts in the host job with GitHub Artifact Attestations.
+github-attestations = true
+github-attestations-phase = "host"
+# Generate and attest CycloneDX SBOMs after dist publishes the release.
+post-announce-jobs = ["./release-sbom"]
+# Generate dependency notices before building and include them in release archives.
+github-build-setup = "../release-build-setup.yml"
+include = ["THIRD_PARTY_NOTICES"]
 # The installers to generate for each app
 installers = ["shell", "powershell", "msi"]
 # Target platforms to build apps for (Rust target-triple syntax)
@@ -24,6 +39,11 @@ x86_64-unknown-linux-gnu = "ubuntu-24.04"
 aarch64-unknown-linux-gnu = "ubuntu-24.04"
 
 [dist.github-action-commits]
+# Keep cargo-dist-generated SHA references intact; run
+# `gh actions-lock --no-narrow` after regenerating the CI workflow.
 "actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 "actions/upload-artifact" = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 "actions/download-artifact" = "9000827ccba6bdab643e8b6fd33ac0654aef8333"
+
+[dist.github-custom-job-permissions]
+"release-sbom" = { contents = "write", attestations = "write", id-token = "write" }

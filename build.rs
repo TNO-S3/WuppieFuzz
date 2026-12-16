@@ -1,6 +1,6 @@
-//! Creates a Software Bill of Materials to be include in every build.
+//! Generates build metadata and third-party license notices.
 
-use std::{env, fs::File, io::Write, path::Path, process::Command};
+use std::{env, path::Path, process::Command};
 
 use cargo_license::{GetDependenciesOpt, get_dependencies_from_cargo_lock};
 
@@ -35,53 +35,22 @@ fn main() {
 
     let allow_list = [];
 
-    let dep_string = dependencies
-        .expect("Failed getting dependencies")
-        .iter()
-        .map(|dependency| {
-            if dependency.license.is_none()
-                && !allow_list
-                    .contains(&format!("{} {}", dependency.name, dependency.version).as_str())
-            {
-                panic!(
-                    "License information is missing for dependency {} {}",
-                    dependency.name, dependency.version
-                );
-            }
-            if dependency.name == "wuppiefuzz" {
-                String::new()
-            } else {
-                format!(
-                    "{} {}\n\tlicensed under \"{}\"\n\tby {}\n",
-                    dependency.name,
-                    dependency.version,
-                    dependency.license.as_deref().unwrap_or("custom license"),
-                    dependency
-                        .authors
-                        .as_deref()
-                        .unwrap_or("unspecified authors"),
-                )
-            }
-        })
-        .collect::<Vec<String>>()
-        .join("");
+    for dependency in dependencies.expect("Failed getting dependencies") {
+        if dependency.license.is_none()
+            && !allow_list.contains(&format!("{} {}", dependency.name, dependency.version).as_str())
+        {
+            panic!(
+                "License information is missing for dependency {} {}",
+                dependency.name, dependency.version
+            );
+        }
+    }
 
-    let sbom_path = Path::new(&env::var("OUT_DIR").unwrap()).join("SBOM.txt");
-    let sbom_directory_path = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("SBOM.txt");
     let version_hash_path =
         Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("version.hash");
 
-    // Create and write to the file
-    for (file_path, content) in [
-        (sbom_path, &dep_string),
-        (sbom_directory_path, &dep_string),
-        (version_hash_path, &get_hash_version()),
-    ] {
-        let mut file = File::create(file_path.clone())
-            .unwrap_or_else(|_| panic!("Failed to create {:?}", file_path.as_path()));
-        file.write_all(content.as_bytes())
-            .unwrap_or_else(|_| panic!("Failed to write to {:?}", file_path.as_path()));
-    }
+    std::fs::write(&version_hash_path, get_hash_version())
+        .unwrap_or_else(|_| panic!("Failed to write {version_hash_path:?}"));
 
     // Tell Cargo to re-run this build script if `build.rs` of `Cargo.lock` is changed
     println!("cargo:rerun-if-changed=build.rs");
@@ -89,15 +58,15 @@ fn main() {
 
     set_main_thread_stack_size();
     suppress_benign_libcmt_relink_warning();
-    regenerate_third_party_notices();
+    regenerate_third_party_notices()
+        .unwrap_or_else(|error| panic!("Failed to generate THIRD_PARTY_NOTICES: {error}"));
 }
 
 /// Regenerates `THIRD_PARTY_NOTICES` from the current dependency tree via
 /// `cargo-about` (config: `about.toml`), so the file can never silently drift
-/// from `Cargo.lock` the way it used to when it was hand-maintained. This is
-/// best-effort: `cargo-about` is a separate binary that most contributors
-/// won't have installed, so a missing tool or a failing invocation only
-/// emits a `cargo:warning` rather than failing the build.
+/// from `Cargo.lock` the way it used to when it was hand-maintained. The file
+/// is generated both in Cargo's build output (for the `license` command) and
+/// in the repository root (for cargo-dist to include in release archives).
 ///
 /// We ask cargo-about for raw JSON rather than rendering through a Handlebars
 /// template, because cargo-about harvests license text per unique *exact
@@ -107,49 +76,37 @@ fn main() {
 /// embed a copy of their license as a doc-comment header in multiple source
 /// files, even variants that trail off into unrelated source code). Grouping
 /// and picking a clean representative ourselves avoids both problems.
-fn regenerate_third_party_notices() {
+fn regenerate_third_party_notices() -> Result<(), String> {
     let manifest_dir = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).to_path_buf();
+    let out_dir = Path::new(&env::var("OUT_DIR").unwrap()).to_path_buf();
     println!("cargo:rerun-if-changed=about.toml");
 
     let output = Command::new("cargo")
-        .args(["about", "generate", "--format", "json"])
+        .args(["about", "generate", "--fail", "--format", "json"])
         .current_dir(&manifest_dir)
-        .output();
-
-    let output = match output {
-        Ok(output) => output,
-        Err(err) => {
-            println!(
-                "cargo:warning=Skipping THIRD_PARTY_NOTICES regeneration: could not run `cargo about` ({err}). Install it with `cargo install cargo-about --features cli` to keep the file up to date."
-            );
-            return;
-        }
-    };
+        .output()
+        .map_err(|err| {
+            format!(
+                "could not run `cargo about` ({err}); install it with `cargo install cargo-about --features cli --locked`"
+            )
+        })?;
 
     if !output.status.success() {
-        println!(
-            "cargo:warning=Skipping THIRD_PARTY_NOTICES regeneration: `cargo about generate` failed: {}",
+        return Err(format!(
+            "`cargo about generate` failed: {}",
             String::from_utf8_lossy(&output.stderr)
-        );
-        return;
+        ));
     }
 
-    let notices = match render_notices_from_json(&output.stdout) {
-        Ok(notices) => notices,
-        Err(err) => {
-            println!(
-                "cargo:warning=Skipping THIRD_PARTY_NOTICES regeneration: couldn't parse `cargo about` output: {err}"
-            );
-            return;
-        }
-    };
+    let notices = render_notices_from_json(&output.stdout)?;
+    let build_output_path = out_dir.join("THIRD_PARTY_NOTICES");
+    std::fs::write(&build_output_path, &notices)
+        .map_err(|err| format!("could not write {build_output_path:?}: {err}"))?;
 
     let notices_path = manifest_dir.join("THIRD_PARTY_NOTICES");
-    if let Err(err) = std::fs::write(&notices_path, notices) {
-        println!(
-            "cargo:warning=Skipping THIRD_PARTY_NOTICES regeneration: failed to write {notices_path:?}: {err}"
-        );
-    }
+    std::fs::write(&notices_path, notices)
+        .map_err(|err| format!("could not write {notices_path:?}: {err}"))?;
+    Ok(())
 }
 
 /// Groups cargo-about's per-license-text entries by SPDX id, picks a single

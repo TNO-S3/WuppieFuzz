@@ -20,3 +20,5 @@ reports/
 jacoco_report.exec
 endpointcoverage/
 version.hash
+SBOM.txt
+THIRD_PARTY_NOTICES

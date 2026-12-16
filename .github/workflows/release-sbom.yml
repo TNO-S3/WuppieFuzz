@@ -1,0 +1,115 @@
+name: Generate and attest release SBOMs
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  release-sbom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Install Syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@v0.24.0
+        with:
+          syft-version: v1.57.2
+
+      - name: Download release archives and generate CycloneDX 1.7 SBOMs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+
+          release_dir="$RUNNER_TEMP/release-assets"
+          binary_dir="$RUNNER_TEMP/release-binaries"
+          sbom_dir="$RUNNER_TEMP/release-sboms"
+          mkdir -p "$release_dir" "$binary_dir" "$sbom_dir"
+
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir "$release_dir" \
+            --pattern "source.tar.gz" \
+            --pattern "wuppiefuzz-*.tar.xz" \
+            --pattern "wuppiefuzz-*.zip"
+
+          source_archive="$release_dir/source.tar.gz"
+          test -s "$source_archive"
+          release_version="${RELEASE_TAG#v}"
+          source_sbom="$sbom_dir/wuppiefuzz-${RELEASE_TAG}-source.cdx.json"
+          binary_sbom="$sbom_dir/wuppiefuzz-${RELEASE_TAG}-binaries.cdx.json"
+
+          "$SYFT" scan "file:$source_archive" \
+            --source-name "wuppiefuzz-source" \
+            --source-version "$release_version" \
+            --output "cyclonedx-json@1.7=$source_sbom"
+
+          shopt -s nullglob
+          archives=("$release_dir"/wuppiefuzz-*.tar.xz "$release_dir"/wuppiefuzz-*.zip)
+          if ((${#archives[@]} == 0)); then
+            echo "No platform release archives were downloaded." >&2
+            exit 1
+          fi
+
+          for archive in "${archives[@]}"; do
+            name="$(basename "$archive")"
+            destination="$binary_dir/${name%.*}"
+            mkdir -p "$destination"
+            case "$archive" in
+              *.tar.xz) tar -xJf "$archive" -C "$destination" ;;
+              *.zip) unzip -q "$archive" -d "$destination" ;;
+            esac
+          done
+
+          "$SYFT" scan "dir:$binary_dir" \
+            --source-name "wuppiefuzz" \
+            --source-version "$release_version" \
+            --output "cyclonedx-json@1.7=$binary_sbom"
+
+          jq -e --arg version "$release_version" '
+            .bomFormat == "CycloneDX"
+            and .specVersion == "1.7"
+            and .metadata.component.name == "wuppiefuzz-source"
+            and .metadata.component.version == $version
+            and (.components | length > 0)
+          ' "$source_sbom" >/dev/null
+
+          jq -e --arg version "$release_version" '
+            .bomFormat == "CycloneDX"
+            and .specVersion == "1.7"
+            and .metadata.component.name == "wuppiefuzz"
+            and .metadata.component.version == $version
+            and (.components | length > 0)
+          ' "$binary_sbom" >/dev/null
+
+          echo "SOURCE_SBOM=$source_sbom" >> "$GITHUB_ENV"
+          echo "BINARY_SBOM=$binary_sbom" >> "$GITHUB_ENV"
+
+      - name: Attest SBOMs
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: |
+            ${{ env.SOURCE_SBOM }}
+            ${{ env.BINARY_SBOM }}
+
+      - name: Attach SBOMs to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            "$SOURCE_SBOM" "$BINARY_SBOM" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber

@@ -71,7 +71,6 @@ pub fn main() -> Result<()> {
     match &cli.command {
         Commands::Version => Ok(wuppie_version::print_version()),
         Commands::License => Ok(wuppie_version::print_license()),
-        Commands::Sbom => Ok(wuppie_version::print_sbom()),
         Commands::VerifyAuth { verbose, .. } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
