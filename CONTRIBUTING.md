@@ -56,12 +56,17 @@ flowchart LR
     releaseMerge[Review and merge release PR]
     draftRelease[Create draft release and tag]
     distDispatch[Dispatch cargo-dist]
+    sbomDispatch[Dispatch SBOM workflow]
     buildArtifacts[Build binaries and installers]
     publishRelease[Attest artifacts and publish release]
+    waitForAssets[Wait for published release assets]
     generateSboms[Generate and validate CycloneDX 1.7 SBOMs]
     attachSboms[Attest and attach SBOMs]
 
-    pullRequest --> titleCheck --> mainMerge --> releasePlease --> releaseMerge --> draftRelease --> distDispatch --> buildArtifacts --> publishRelease --> generateSboms --> attachSboms
+    pullRequest --> titleCheck --> mainMerge --> releasePlease --> releaseMerge --> draftRelease
+    draftRelease --> distDispatch --> buildArtifacts --> publishRelease
+    draftRelease --> sbomDispatch --> waitForAssets
+    publishRelease --> waitForAssets --> generateSboms --> attachSboms
 ```
 
 1. The Conventional Commit workflow checks PR titles. Squash-merge accepted
@@ -73,16 +78,17 @@ flowchart LR
 3. Merging the release PR makes Release Please create a version tag and draft
    GitHub Release. Because a tag created with `GITHUB_TOKEN` does not trigger a
    normal tag-push workflow, Release Please explicitly dispatches
-   `.github/workflows/release.yml` with that tag.
+   `.github/workflows/release.yml` and `.github/workflows/release-sbom.yml`
+   with that tag.
 4. cargo-dist builds the configured platform binaries, archives, and
    installers. `cargo-auditable` embeds the resolved Cargo dependency graph in
    the binaries. The build generates `THIRD_PARTY_NOTICES` from `about.toml`;
    cargo-dist includes it in platform archives. The `license` command prints
    the project license and generated notices.
 5. cargo-dist attests the built release artifacts, uploads them to the draft,
-   and publishes it. Its post-announce job downloads the source and platform
-   archives, generates and validates two CycloneDX 1.7 JSON files, attests them,
-   and attaches them to the release:
+   and publishes it. The separately dispatched SBOM workflow waits for the
+   published release and its source/platform archives, then generates and
+   validates two CycloneDX 1.7 JSON files, attests them, and attaches them:
    - `wuppiefuzz-v<version>-source.cdx.json`
    - `wuppiefuzz-v<version>-binaries.cdx.json`
 

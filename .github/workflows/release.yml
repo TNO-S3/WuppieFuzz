@@ -309,16 +309,3 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-
-  custom-release-sbom:
-    needs:
-      - plan
-      - announce
-    uses: ./.github/workflows/release-sbom.yml
-    with:
-      plan: ${{ needs.plan.outputs.val }}
-    secrets: inherit
-    permissions:
-      "attestations": "write"
-      "contents": "write"
-      "id-token": "write"

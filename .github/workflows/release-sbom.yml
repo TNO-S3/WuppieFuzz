@@ -1,9 +1,10 @@
 name: Generate and attest release SBOMs
 
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
-      plan:
+      tag:
+        description: Release tag to generate SBOMs for
         required: true
         type: string
 
@@ -17,6 +18,40 @@ jobs:
       attestations: write
       id-token: write
     steps:
+      - name: Wait for cargo-dist to publish release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+
+          deadline=$((SECONDS + 5400))
+          while ((SECONDS < deadline)); do
+            release_json=$(gh release view "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --json isDraft,assets)
+            if jq -e '
+              .isDraft == false
+              and any((.assets // [])[]; .name == "source.tar.gz")
+              and any((.assets // [])[]; (.name | test("^wuppiefuzz-.*\\.(tar\\.xz|zip)$")))
+            ' <<<"$release_json" >/dev/null; then
+              echo "Release $RELEASE_TAG is published with the required archives."
+              exit 0
+            fi
+
+            echo "Waiting for cargo-dist to publish release $RELEASE_TAG and its archives."
+            sleep 30
+          done
+
+          echo "Timed out waiting for cargo-dist to publish release $RELEASE_TAG." >&2
+          exit 1
+
       - name: Install Syft
         id: syft
         uses: anchore/sbom-action/download-syft@v0.24.0
@@ -27,7 +62,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag }}
           SYFT: ${{ steps.syft.outputs.cmd }}
         run: |
           set -euo pipefail
@@ -107,7 +142,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           gh release upload "$RELEASE_TAG" \
             "$SOURCE_SBOM" "$BINARY_SBOM" \
