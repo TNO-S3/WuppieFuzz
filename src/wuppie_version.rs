@@ -18,15 +18,6 @@ pub fn print_license() {
     \n{}\n{}\n\
     ===============================================================================",
         include_str!("../LICENSE"),
-        include_str!("../THIRD_PARTY_NOTICES")
+        include_str!(concat!(env!("OUT_DIR"), "/THIRD_PARTY_NOTICES"))
     )
-}
-
-pub fn print_sbom() {
-    print_version();
-
-    let sbom = include_str!(concat!(env!("OUT_DIR"), "/SBOM.txt"));
-    print!(
-        "Software Bill of Materials including license notice\n---------------------------------------------------\n{sbom}"
-    );
 }

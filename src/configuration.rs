@@ -49,8 +49,6 @@ pub enum Commands {
     Version,
     /// Print the licences
     License,
-    /// Print the software bill of materials
-    Sbom,
     /// Verify the current authentication settings by attempting to connect to the PuT
     VerifyAuth {
         /// The path to a configuration file. If present, the configuration file is used

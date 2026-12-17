@@ -1,0 +1,201 @@
+name: Generate and attest release SBOMs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to generate SBOMs for
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Wait for the published release and plan SBOMs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+
+          deadline=$((SECONDS + 5400))
+          while ((SECONDS < deadline)); do
+            release=$(gh release view "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" --json isDraft,assets)
+            if jq -e '
+              .isDraft == false
+              and any(.assets[]; .name == "source.tar.gz")
+              and any(.assets[]; .name == "dist-manifest.json")
+            ' <<<"$release" >/dev/null; then
+              break
+            fi
+            echo "Waiting for release $RELEASE_TAG and its manifest."
+            sleep 30
+          done
+          if ((SECONDS >= deadline)); then
+            echo "Timed out waiting for release $RELEASE_TAG." >&2
+            exit 1
+          fi
+
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP" --pattern dist-manifest.json
+          manifest="$RUNNER_TEMP/dist-manifest.json"
+          release_assets=$(jq -c '[.assets[].name]' <<<"$release")
+          matrix=$(jq -ce --argjson release_assets "$release_assets" '
+            [
+              .artifacts | to_entries[]
+              | select(.value.kind == "executable-zip" or (.key | endswith(".msi")))
+              | select(.key | startswith("wuppiefuzz-"))
+              | {
+                  archive: .key,
+                  executables: [.value.assets[]? | select(.kind == "executable" and (.path == "wuppiefuzz" or .path == "wuppiefuzz.exe")) | .path]
+                }
+            ] as $archives
+            | if ($archives | length) == 0 or any($archives[]; (.executables | length) != 1)
+              then error("Expected one WuppieFuzz executable in each release archive")
+              else {
+                include: ([{archive: "source.tar.gz", executable: "", id: "source"}] +
+                  [$archives[] | {
+                    archive: .archive,
+                    executable: .executables[0],
+                    id: (.archive | sub("^wuppiefuzz-"; "") | gsub("[^A-Za-z0-9_-]"; "-"))
+                  }])
+              }
+              end
+            | if ([.include[].id] | unique | length) != (.include | length)
+              then error("SBOM artifact names must be unique")
+              elif any(.include[]; (.archive | test("^[A-Za-z0-9._-]+$") | not))
+              then error("Invalid release archive name")
+              elif any(.include[]; .archive as $archive | ($release_assets | index($archive)) == null)
+              then error("A planned release archive is missing")
+              else .
+              end
+          ' "$manifest")
+          version=$(jq -er '.releases[] | select(.app_name == "wuppiefuzz") | .app_version' "$manifest")
+          if [[ "$version" != "${RELEASE_TAG#v}" ]]; then
+            echo "Release manifest version does not match $RELEASE_TAG" >&2
+            exit 1
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  generate:
+    needs: plan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Download release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP" --pattern "$ARCHIVE"
+      - name: Install MSI extraction tools
+        if: ${{ endsWith(matrix.archive, '.msi') }}
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends msitools
+      - name: Install Syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@v0.24.0
+        with:
+          syft-version: v1.57.2
+      - name: Generate and validate SBOM
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          EXECUTABLE: ${{ matrix.executable }}
+          SBOM_ID: ${{ matrix.id }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/$ARCHIVE"
+          extract_dir="$RUNNER_TEMP/extracted"
+          sbom="$RUNNER_TEMP/wuppiefuzz-${RELEASE_TAG}-${SBOM_ID}.cdx.json"
+          test -s "$archive"
+          mkdir -p "$extract_dir"
+
+          if [[ "$ARCHIVE" == "source.tar.gz" ]]; then
+            subject="$archive"
+            source_name="wuppiefuzz-source"
+          else
+            case "$ARCHIVE" in
+              *.tar.xz) tar -xJf "$archive" -C "$extract_dir" ;;
+              *.zip) unzip -q "$archive" -d "$extract_dir" ;;
+              *.msi) msiextract -C "$extract_dir" "$archive" ;;
+              *) echo "Unsupported release archive: $ARCHIVE" >&2; exit 1 ;;
+            esac
+            executables=()
+            while IFS= read -r -d '' executable; do
+              executables+=("$executable")
+            done < <(find "$extract_dir" -type f -name "$EXECUTABLE" -print0)
+            if ((${#executables[@]} != 1)); then
+              echo "Expected exactly one $EXECUTABLE in $ARCHIVE; found ${#executables[@]}" >&2
+              exit 1
+            fi
+            subject="${executables[0]}"
+            source_name="wuppiefuzz"
+          fi
+
+          "$SYFT" scan "file:$subject" \
+            --source-name "$source_name" \
+            --source-version "$RELEASE_VERSION" \
+            --output "cyclonedx-json@1.7=$sbom"
+          if ! jq -e --arg name "$source_name" --arg version "$RELEASE_VERSION" '
+            .bomFormat == "CycloneDX"
+            and .specVersion == "1.7"
+            and .metadata.component.name == $name
+            and .metadata.component.version == $version
+            and (.components | length > 0)
+          ' "$sbom" >/dev/null; then
+            echo "Invalid or empty CycloneDX SBOM for $ARCHIVE" >&2
+            exit 1
+          fi
+          if [[ -n "$EXECUTABLE" ]]; then
+            if ! jq -e '
+              any(.components[];
+                .name == "wuppiefuzz"
+                and any(.properties[]?;
+                  .name == "syft:package:foundBy"
+                  and .value == "cargo-auditable-binary-cataloger"))
+            ' "$sbom" >/dev/null; then
+              echo "No cargo-auditable WuppieFuzz metadata found in $ARCHIVE" >&2
+              exit 1
+            fi
+          fi
+          echo "SBOM_SUBJECT=$subject" >> "$GITHUB_ENV"
+          echo "SBOM_PATH=$sbom" >> "$GITHUB_ENV"
+      - name: Attest SBOM for its subject
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ env.SBOM_SUBJECT }}
+          sbom-path: ${{ env.SBOM_PATH }}
+      - name: Attach SBOM to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" "$SBOM_PATH" \
+            --repo "$GITHUB_REPOSITORY" --clobber
