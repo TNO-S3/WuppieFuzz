@@ -59,14 +59,12 @@ flowchart LR
     sbomDispatch[Dispatch SBOM workflow]
     buildArtifacts[Build binaries and installers]
     publishRelease[Attest artifacts and publish release]
-    waitForAssets[Wait for published release assets]
-    generateSboms[Generate and validate CycloneDX 1.7 SBOMs]
-    attachSboms[Attest and attach SBOMs]
+    generateSboms[Generate and attest per-binary SBOMs]
+    attachSboms[Attach SBOMs to release]
 
     pullRequest --> titleCheck --> mainMerge --> releasePlease --> releaseMerge --> draftRelease
-    draftRelease --> distDispatch --> buildArtifacts --> publishRelease
-    draftRelease --> sbomDispatch --> waitForAssets
-    publishRelease --> waitForAssets --> generateSboms --> attachSboms
+    draftRelease --> distDispatch --> buildArtifacts --> publishRelease --> generateSboms --> attachSboms
+    draftRelease --> sbomDispatch --> generateSboms
 ```
 
 1. The Conventional Commit workflow checks PR titles. Squash-merge accepted
@@ -86,18 +84,22 @@ flowchart LR
    cargo-dist includes it in platform archives. The `license` command prints
    the project license and generated notices.
 5. cargo-dist attests the built release artifacts, uploads them to the draft,
-   and publishes it. The separately dispatched SBOM workflow waits for the
-   published release and its source/platform archives, then generates and
-   validates two CycloneDX 1.7 JSON files, attests them, and attaches them:
-   - `wuppiefuzz-v<version>-source.cdx.json`
-   - `wuppiefuzz-v<version>-binaries.cdx.json`
+   and publishes it. The separate SBOM workflow waits for publication, then
+   scans each full WuppieFuzz executable with Syft and creates a CycloneDX 1.7
+   JSON SBOM and GitHub SBOM attestation for its digest. It also creates and
+   attests a source SBOM. The Windows ZIP and MSI are scanned independently.
+
+The SBOM workflow attaches each SBOM after its attestation succeeds. The
+published release can temporarily lack SBOMs, and a failed workflow can leave
+them missing. To retry, dispatch `release-sbom.yml` with the release tag. The
+repository must allow assets to be added to published releases.
 
 The source SBOM describes cargo-dist's `source.tar.gz`; submodule contents are
-not included. The binary SBOM scans the extracted platform archives and uses
-the dependency graph embedded in the compiled binaries. Their subject names
-are `wuppiefuzz-source` and `wuppiefuzz`, respectively, and both use the
-release version. SBOMs are published as JSON assets; there is no text
-`SBOM.txt` or public `sbom` command.
+not included. Binary SBOMs use the dependency graph embedded in each executable;
+they do not guarantee discovery of every native or system dependency. SBOM
+filenames identify the source archive or platform package. The separate
+cargo-dist updater binaries are not covered. SBOMs are published as JSON assets;
+there is no text `SBOM.txt` or public `sbom` command.
 
 ### Setup and verification
 
@@ -108,6 +110,14 @@ for public repositories and eligible GitHub Enterprise plans. Attestations do
 not by themselves establish SLSA Level 3; no SLSA Level 3 claim is made. Verify
 release attestations independently, for example with
 `gh attestation verify <asset> --repo TNO-S3/WuppieFuzz`.
+To verify a binary's SBOM attestation, first extract the executable from its
+release archive or installer, then run:
+
+```sh
+gh attestation verify <executable> --repo TNO-S3/WuppieFuzz \
+  --predicate-type https://cyclonedx.org/bom \
+  --signer-workflow TNO-S3/WuppieFuzz/.github/workflows/release-sbom.yml
+```
 
 To exercise the cargo-dist build without publishing a release, dispatch
 `.github/workflows/release.yml` with `tag=dry-run`:
