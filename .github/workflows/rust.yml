@@ -132,6 +132,10 @@ jobs:
           channel: nightly
           components: llvm-tools-preview
 
+      # Required by build.rs to generate THIRD_PARTY_NOTICES.
+      - name: Install cargo-about
+        run: cargo install cargo-about --features cli --locked
+
       # Install Tarpaulin for coverage generation (requires nightly)
       - name: Install cargo-tarpaulin
         run: cargo install cargo-tarpaulin
