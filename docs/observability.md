@@ -37,20 +37,18 @@ write the corpus or requested graph reports.
 
 Both `verify-auth` and `reproduce` report per-request method, endpoint and
 outcome on stdout in human and JSON formats, including failed requests.
-Endpoints come from the input or OpenAPI specification, with query strings and
-fragments removed; literal path segments are not redacted. Request indices start
-at zero. Both reports omit credentials, full URLs, headers, cookies and bodies
-by default. `--include-sensitive` opts into detailed exchanges in either format;
-`-vv` also includes full response bodies rather than truncating them at 1 KiB.
-This changes the former human authentication output, which exposed credentials
-by default, and replay's former per-request INFO output. Replay's curl commands
-are approximations and may omit headers or cookies applied by the HTTP client.
-Other stderr diagnostics and existing logs are not covered by report redaction.
-Logs, replay files, reports, and command output may contain secrets; handle them
-accordingly.
+Request indices start at zero. Reports include credentials, full URLs, headers,
+cookies and bodies without redaction. Response bodies are truncated after
+1 KiB unless `-vv` is supplied. Replay includes a shell-quoted curl command
+with request headers, client defaults, applicable cookies and the request body.
+Replay commands are also logged at DEBUG. Logs, replay files, reports and
+command output can contain credentials and request data; handle them accordingly.
+The JSON field is still named `sensitive` for compatibility, but its contents
+are always included.
 
-`version` supports JSON output; `license` and `sbom` reject JSON output rather
-than silently ignoring the format selection.
+`version` supports JSON output. `license` and `sbom` do not accept output or
+log format options and do not initialize logging. `license` includes the
+project license and third-party notices; `sbom` lists components and licenses.
 
 ## Writing events
 
@@ -72,13 +70,11 @@ lifecycle/progress, DEBUG detailed decisions, and TRACE high-volume
 diagnostics. An expected target finding is not itself an operational error.
 Keep progress bounded or periodic; do not emit INFO per request.
 
-Never introduce new credential, authorization header, cookie, request-body, or
-response-body logging. Existing paths may still log sensitive data, particularly
-replay and TRACE diagnostics. Do not use `#[instrument]`'s automatic argument
-capture on sensitive values: explicitly skip or select safe fields. Spans are
-optional context for operations with a meaningful lifetime, not a substitute
-for events or reports. Tracing spans are separate from OpenTelemetry coverage
-received from the target.
+Do not redact credentials or request data from events. Logs may contain
+credentials, headers and bodies, particularly replay and TRACE diagnostics.
+Spans are optional context for operations with a meaningful lifetime, not a
+substitute for events or reports. Tracing spans are separate from OpenTelemetry
+coverage received from the target.
 
 ## JSON report contracts
 

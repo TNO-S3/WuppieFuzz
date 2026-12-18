@@ -1,4 +1,4 @@
-use std::{borrow::Cow, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 
 use anyhow::{Context, Result};
 use reqwest::header::{AUTHORIZATION, HeaderMap, IntoHeaderName};
@@ -219,19 +219,6 @@ impl Authentication {
         }
         Ok(())
     }
-
-    /// Return the last Autorization header value, without refreshing it if expired.
-    pub fn last_header(&self) -> Option<Cow<'_, str>> {
-        match self {
-            Authentication::Raw(text) => Some(Cow::from(text)),
-            Authentication::Basic(config) => Some(Cow::from(format!("Basic {config}"))),
-            Authentication::Bearer(token) => Some(Cow::from(format!("Bearer {token}"))),
-            Authentication::OAuth(tokens) if tokens.mode == oauth::Mode::AuthorizationHeader => {
-                Some(Cow::from(&tokens.access_token))
-            }
-            _ => None,
-        }
-    }
 }
 
 fn single_header_force<K>(key: K, value: &str) -> HeaderMap
@@ -246,8 +233,8 @@ where
     headers
 }
 
-pub fn verify_authentication(api: Spec, verbose: u8, include_sensitive: bool) -> Result<()> {
-    verify_auth::verify_auth(api, verbose, include_sensitive)
+pub fn verify_authentication(api: Spec, verbose: u8) -> Result<()> {
+    verify_auth::verify_auth(api, verbose)
 }
 
 /// Initializes the authentication module and cookie store and builds a Reqwest HTTP client
@@ -258,6 +245,7 @@ pub fn build_http_client(
         Authentication,
         Arc<reqwest_cookie_store::CookieStoreMutex>,
         reqwest::blocking::Client,
+        HeaderMap,
     ),
     anyhow::Error,
 > {
@@ -279,7 +267,9 @@ pub fn build_http_client(
         reqwest::blocking::Client::builder().cookie_provider(std::sync::Arc::clone(&cookie_store));
     let mut default_headers = authentication.generate_headers();
     default_headers.extend(header::get_default_headers()?);
-    let client = client_builder.default_headers(default_headers).build()?;
+    let client = client_builder
+        .default_headers(default_headers.clone())
+        .build()?;
 
-    Ok((authentication, cookie_store, client))
+    Ok((authentication, cookie_store, client, default_headers))
 }

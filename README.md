@@ -174,11 +174,9 @@ can contain request data or credentials; treat them as sensitive.
 
 `verify-auth`, `reproduce`, `dedup`, `output-corpus`, and `version` also accept
 `--output-format=json`. Authentication verification and replay include
-per-request outcomes in both formats, independently of the log level.
-Credentials and exchange details are omitted by default; use
-`--include-sensitive` on either command to include them. This changes previous
-human-readable authentication output, which displayed credentials by default.
-Endpoints may include literal path values, and some logs can contain secrets.
+per-request outcomes and exchange details in both formats, independently of
+the log level. Credentials, headers and bodies are not redacted from reports or
+logs. Use `-vv` on either command to include full response bodies.
 See [logging and report contracts](docs/observability.md) for details and links
 to the JSON Schemas.
 

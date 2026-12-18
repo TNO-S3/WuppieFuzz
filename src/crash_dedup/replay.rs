@@ -173,7 +173,7 @@ pub fn replay_input(
     api: &Spec,
     config: &Configuration,
 ) -> Result<ReplayOutcome> {
-    let (mut authentication, cookie_store, client) = build_http_client(api)?;
+    let (mut authentication, cookie_store, client, _) = build_http_client(api)?;
 
     replay_input_with_client(
         input,

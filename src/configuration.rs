@@ -38,13 +38,40 @@ pub enum MinimizationMode {
 #[command(about, long_about = None)]
 pub struct Cli {
     /// Format diagnostic logs on stderr.
-    #[arg(long, global = true, value_enum)]
+    #[arg(long, value_enum)]
     pub log_format: Option<LogFormat>,
     /// Format command reports on stdout independently of diagnostic logs.
-    #[arg(long, global = true, value_enum, ignore_case = true)]
+    #[arg(long, value_enum, ignore_case = true)]
     pub output_format: Option<OutputFormat>,
     #[command(subcommand)]
     pub command: Commands,
+}
+
+/// Formats available to commands that produce reports and diagnostic logs.
+#[derive(clap::Args)]
+pub struct FormatOptions {
+    /// Format diagnostic logs on stderr.
+    #[arg(long, value_enum)]
+    log_format: Option<LogFormat>,
+    /// Format command reports on stdout independently of diagnostic logs.
+    #[arg(long, value_enum, ignore_case = true)]
+    output_format: Option<OutputFormat>,
+}
+
+impl Cli {
+    pub fn output_format(&self) -> Option<OutputFormat> {
+        self.command
+            .format_options()
+            .and_then(|options| options.output_format)
+            .or(self.output_format)
+    }
+
+    fn log_format(&self) -> Option<LogFormat> {
+        self.command
+            .format_options()
+            .and_then(|options| options.log_format)
+            .or(self.log_format)
+    }
 }
 
 /// The list of supported subcommands.
@@ -52,13 +79,18 @@ pub struct Cli {
 #[derive(Subcommand)]
 pub enum Commands {
     /// Print the version and exit
-    Version,
+    Version {
+        #[command(flatten)]
+        formats: FormatOptions,
+    },
     /// Print the licences
     License,
     /// Print the software bill of materials
     Sbom,
     /// Verify the current authentication settings by attempting to connect to the PuT
     VerifyAuth {
+        #[command(flatten)]
+        formats: FormatOptions,
         /// The path to a configuration file. If present, the configuration file is used
         /// to configure the fuzzer. Arguments given on the command line take precedence
         /// over the configuration file.
@@ -87,15 +119,14 @@ pub enum Commands {
         /// Log level to output. This flag takes precedence over the environment variable. [possible values: off, error, warn, debug, info, trace]
         #[arg(value_parser = clap::value_parser!(log::LevelFilter), long, value_enum, env = "LOG_LEVEL", ignore_case = true)]
         log_level: Option<log::LevelFilter>,
-        /// With --include-sensitive, repeat (-vv) to include full response bodies.
+        /// Repeat (-vv) to include full response bodies.
         #[arg(short, long, action = clap::ArgAction::Count)]
         verbose: u8,
-        /// Include credentials, headers, URLs and bodies in the report.
-        #[arg(long)]
-        include_sensitive: bool,
     },
     /// Generate a starting corpus and write it to a directory, then exit
     OutputCorpus {
+        #[command(flatten)]
+        formats: FormatOptions,
         /// A directory to output the corpus to
         #[arg(value_name = "CORPUS_DIRECTORY")]
         corpus_directory: PathBuf,
@@ -115,6 +146,8 @@ pub enum Commands {
     },
     /// Reproduce a crash file generated during an earlier fuzzing run
     Reproduce {
+        #[command(flatten)]
+        formats: FormatOptions,
         /// The path to a configuration file. If present, the configuration file is used
         /// to configure the fuzzer. Arguments given on the command line take precedence
         /// over the configuration file.
@@ -152,15 +185,14 @@ pub enum Commands {
         /// Log level to output. This flag takes precedence over the environment variable. [possible values: off, error, warn, debug, info, trace]
         #[arg(value_parser = clap::value_parser!(log::LevelFilter), long, value_enum, env = "LOG_LEVEL", ignore_case = true)]
         log_level: Option<log::LevelFilter>,
-        /// With --include-sensitive, repeat (-vv) to include full response bodies.
+        /// Repeat (-vv) to include full response bodies.
         #[arg(short, long, action = clap::ArgAction::Count)]
         verbose: u8,
-        /// Include request URLs, headers and bodies and response bodies in the report.
-        #[arg(long)]
-        include_sensitive: bool,
     },
     /// Deduplicate crash files generated during an earlier fuzzing run
     Dedup {
+        #[command(flatten)]
+        formats: FormatOptions,
         /// The path to a configuration file. If present, the configuration file is used
         /// to configure the deduplication replay. Arguments given on the command line
         /// take precedence over the configuration file.
@@ -216,6 +248,8 @@ pub enum Commands {
     },
     /// Fuzz test an OpenAPI backend
     Fuzz {
+        #[command(flatten)]
+        formats: FormatOptions,
         /// The path to a configuration file. If present, the configuration file is used
         /// to configure the fuzzer. Arguments given on the command line take precedence
         /// over the configuration file.
@@ -365,6 +399,18 @@ pub enum Commands {
 }
 
 impl Commands {
+    fn format_options(&self) -> Option<&FormatOptions> {
+        match self {
+            Commands::Version { formats }
+            | Commands::VerifyAuth { formats, .. }
+            | Commands::Reproduce { formats, .. }
+            | Commands::Dedup { formats, .. }
+            | Commands::OutputCorpus { formats, .. }
+            | Commands::Fuzz { formats, .. } => Some(formats),
+            Commands::License | Commands::Sbom => None,
+        }
+    }
+
     fn config_filename(&self) -> Option<&PathBuf> {
         match self {
             Commands::VerifyAuth { config, .. }
@@ -477,6 +523,7 @@ impl Commands {
                 openapi_spec,
                 report_path: _,
                 log_level,
+                ..
             } => Ok(PartialConfiguration {
                 openapi_spec: Some(openapi_spec),
                 log_level,
@@ -942,8 +989,8 @@ impl PartialConfiguration {
     pub fn get() -> Result<Self, anyhow::Error> {
         // Parse command line arguments
         let cli_config = Cli::parse();
-        let log_format = cli_config.log_format;
-        let output_format = cli_config.output_format;
+        let log_format = cli_config.log_format();
+        let output_format = cli_config.output_format();
         // Load any configuration file
         let mut file_config = match cli_config.command.config_filename() {
             Some(filename) => PartialConfiguration::from_yaml_file(filename)?,
@@ -1073,8 +1120,9 @@ mod tests {
         ])
         .unwrap();
         let mut file: PartialConfiguration = serde_yaml::from_str("log_format: json").unwrap();
+        let log_format = cli.log_format();
         let mut command = cli.command.fuzzer_config().unwrap();
-        command.log_format = cli.log_format;
+        command.log_format = log_format;
         file.overwrite_from(command);
         assert_eq!(file.log_format, Some(LogFormat::Human));
     }

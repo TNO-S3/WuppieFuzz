@@ -69,27 +69,29 @@ use crate::{
 pub fn main() -> Result<()> {
     let cli = configuration::Cli::parse();
     match &cli.command {
-        Commands::Version => {
+        Commands::Version { .. } => {
             let version = wuppie_version::get_wuppie_version();
             reporting::output::write_report(
-                cli.output_format.unwrap_or(OutputFormat::HumanReadable),
+                cli.output_format().unwrap_or(OutputFormat::HumanReadable),
                 &format!("WuppieFuzz version: {version}"),
                 &serde_json::json!({ "version": version }),
             )
         }
-        Commands::License if matches!(cli.output_format, Some(OutputFormat::Json)) => {
-            bail!("The license command does not support JSON output")
+        Commands::License if cli.output_format.is_some() => {
+            bail!("The license command does not support output formatting")
         }
-        Commands::Sbom if matches!(cli.output_format, Some(OutputFormat::Json)) => {
-            bail!("The sbom command does not support JSON output")
+        Commands::Sbom if cli.output_format.is_some() => {
+            bail!("The sbom command does not support output formatting")
+        }
+        Commands::License if cli.log_format.is_some() => {
+            bail!("The license command does not support log formatting")
+        }
+        Commands::Sbom if cli.log_format.is_some() => {
+            bail!("The sbom command does not support log formatting")
         }
         Commands::License => Ok(wuppie_version::print_license()),
         Commands::Sbom => Ok(wuppie_version::print_sbom()),
-        Commands::VerifyAuth {
-            verbose,
-            include_sensitive,
-            ..
-        } => {
+        Commands::VerifyAuth { verbose, .. } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
             // let mut api = get_api_spec(config.openapi_spec.as_ref().unwrap())?;
@@ -104,13 +106,14 @@ pub fn main() -> Result<()> {
                     extensions: Default::default(),
                 }];
             }
-            authentication::verify_authentication(*api, *verbose, *include_sensitive)
+            authentication::verify_authentication(*api, *verbose)
         }
         Commands::OutputCorpus {
             corpus_directory,
             openapi_spec,
             report_path,
             log_level: _,
+            ..
         } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
@@ -119,11 +122,15 @@ pub fn main() -> Result<()> {
                 corpus_directory,
                 report_path.as_deref(),
             )?;
+            let graph_report = report_path
+                .as_ref()
+                .map(|path| format!("\nGraph report directory: {}", path.display()))
+                .unwrap_or_default();
             reporting::output::write_report(
                 config.output_format,
                 &format!(
-                    "Generated {count} corpus inputs in {}",
-                    corpus_directory.display()
+                    "Corpus generation report\nInputs generated: {count}\nCorpus directory: {}{graph_report}",
+                    corpus_directory.display(),
                 ),
                 &serde_json::json!({
                     "version": 1,
@@ -136,9 +143,8 @@ pub fn main() -> Result<()> {
         Commands::Reproduce {
             crash_file,
             verbose,
-            include_sensitive,
             ..
-        } => reproducer::reproduce(crash_file, *verbose, *include_sensitive),
+        } => reproducer::reproduce(crash_file, *verbose),
         Commands::Dedup {
             crash_directory,
             output,

@@ -29,7 +29,7 @@ impl RequestResult {
         Self {
             index,
             method: method.to_owned(),
-            endpoint: endpoint.split(['?', '#']).next().unwrap_or("").to_owned(),
+            endpoint: endpoint.to_owned(),
             outcome,
             http_status,
             finding_kind: None,
@@ -91,7 +91,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn request_result_omits_query_and_fragment() {
+    fn request_result_preserves_query_and_fragment() {
         let result = RequestResult::new(
             0,
             "GET",
@@ -99,7 +99,7 @@ mod tests {
             "completed",
             Some(200),
         );
-        assert_eq!(result.endpoint, "/items");
-        assert!(!result.human().contains("secret"));
+        assert_eq!(result.endpoint, "/items?token=secret#fragment");
+        assert!(result.human().contains("token=secret"));
     }
 }

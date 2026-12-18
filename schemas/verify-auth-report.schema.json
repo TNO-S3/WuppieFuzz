@@ -44,35 +44,30 @@
       ]
     },
     "sensitive": {
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "required": ["credentials", "exchanges", "failure_details"],
-          "properties": {
-            "credentials": { "type": "string" },
-            "failure_details": { "type": ["string", "null"] },
-            "exchanges": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["method", "url", "request_headers", "cookies", "status", "response_headers", "body"],
-                "properties": {
-                  "method": { "type": "string" },
-                  "url": { "type": "string" },
-                  "request_headers": { "type": "array", "items": { "$ref": "#/$defs/header" } },
-                  "cookies": { "type": "string" },
-                  "status": { "type": "integer", "minimum": 100, "maximum": 999 },
-                  "response_headers": { "type": "array", "items": { "$ref": "#/$defs/header" } },
-                  "body": { "type": "string" }
-                },
-                "additionalProperties": false
-              }
-            }
-          },
-          "additionalProperties": false
+      "type": "object",
+      "required": ["credentials", "exchanges", "failure_details"],
+      "properties": {
+        "credentials": { "type": "string" },
+        "failure_details": { "type": ["string", "null"] },
+        "exchanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["method", "url", "request_headers", "cookies", "status", "response_headers", "body"],
+            "properties": {
+              "method": { "type": "string" },
+              "url": { "type": "string" },
+              "request_headers": { "type": "array", "items": { "$ref": "#/$defs/header" } },
+              "cookies": { "type": "string" },
+              "status": { "type": "integer", "minimum": 100, "maximum": 999 },
+              "response_headers": { "type": "array", "items": { "$ref": "#/$defs/header" } },
+              "body": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
         }
-      ]
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {

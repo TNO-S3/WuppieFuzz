@@ -92,6 +92,57 @@ fn command_outputs_match_their_schemas() {
     let output = run(
         &directory,
         &[
+            "--output-format",
+            "json",
+            "--log-format",
+            "json",
+            "output-corpus",
+            corpus.to_str().unwrap(),
+            "--openapi-spec",
+            spec,
+            "--log-level",
+            "info",
+        ],
+    );
+    report(
+        &output,
+        include_str!("../schemas/output-corpus-report.schema.json"),
+        true,
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .any(|line| serde_json::from_str::<Value>(line).is_ok())
+    );
+
+    let graph_reports = directory.join("graphs");
+    let output = run(
+        &directory,
+        &[
+            "output-corpus",
+            corpus.to_str().unwrap(),
+            "--openapi-spec",
+            spec,
+            "--report-path",
+            graph_reports.to_str().unwrap(),
+            "--log-level",
+            "off",
+        ],
+    );
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!(
+            "Corpus generation report\nInputs generated: {}\nCorpus directory: {}\nGraph report directory: {}\n",
+            generated["inputs"],
+            corpus.display(),
+            graph_reports.display()
+        )
+    );
+
+    let output = run(
+        &directory,
+        &[
             "output-corpus",
             corpus.to_str().unwrap(),
             "--openapi-spec",
@@ -169,7 +220,7 @@ fn command_outputs_match_their_schemas() {
     assert_eq!(replay["requests"][0]["http_status"], 200);
     assert_eq!(replay["requests"][0]["method"], "GET");
     assert_eq!(replay["requests"][0]["endpoint"], "/items");
-    assert!(replay["sensitive"].is_null());
+    assert!(replay["sensitive"][0]["curl"].is_string());
 
     let crashes = directory.join("crashes");
     let dedup = directory.join("dedup");
@@ -379,7 +430,7 @@ fn command_outputs_match_their_schemas() {
 }
 
 #[test]
-fn auth_json_redacts_secrets_unless_explicitly_requested() {
+fn auth_json_reports_credentials_and_exchange_details() {
     let mut server = mockito::Server::new();
     let _mock = server
         .mock("GET", "/items")
@@ -418,19 +469,6 @@ fn auth_json_redacts_secrets_unless_explicitly_requested() {
     assert_eq!(value["requests"][0]["endpoint"], "/items");
     assert_eq!(value["requests"][0]["outcome"], "unauthorized");
     assert_eq!(value["requests"][0]["http_status"], 401);
-    assert!(value["sensitive"].is_null());
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(!text.contains("report-test-secret"));
-    assert!(!text.contains("private-body"));
-
-    let mut args = args.to_vec();
-    args.push("--include-sensitive");
-    let output = run(&directory, &args);
-    let value = report(
-        &output,
-        include_str!("../schemas/verify-auth-report.schema.json"),
-        false,
-    );
     assert!(
         value["sensitive"]["credentials"]
             .as_str()
@@ -441,7 +479,7 @@ fn auth_json_redacts_secrets_unless_explicitly_requested() {
 
     drop(_mock);
     let _success = server.mock("GET", "/items").with_status(200).create();
-    let output = run(&directory, &args[..args.len() - 1]);
+    let output = run(&directory, &args);
     let value = report(
         &output,
         include_str!("../schemas/verify-auth-report.schema.json"),
@@ -449,7 +487,12 @@ fn auth_json_redacts_secrets_unless_explicitly_requested() {
     );
     assert_eq!(value["status"], "success");
     assert_eq!(value["checked"], 1);
-    assert!(value["sensitive"].is_null());
+    assert!(
+        value["sensitive"]["credentials"]
+            .as_str()
+            .unwrap()
+            .contains("report-test-secret")
+    );
 
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -457,7 +500,7 @@ fn auth_json_redacts_secrets_unless_explicitly_requested() {
         .unwrap()
         .port();
     let target = format!("http://127.0.0.1:{port}");
-    let mut args = args[..args.len() - 1].to_vec();
+    let mut args = args.to_vec();
     args.extend(["--target", &target]);
     let output = run(&directory, &args);
     let value = report(
@@ -468,11 +511,16 @@ fn auth_json_redacts_secrets_unless_explicitly_requested() {
     assert_eq!(value["failure"]["kind"], "send_failed");
     assert!(value["failure"]["http_status"].is_null());
     assert_eq!(value["requests"][0]["outcome"], "send_failed");
-    assert!(value["sensitive"].is_null());
+    assert!(
+        value["sensitive"]["failure_details"]
+            .as_str()
+            .unwrap()
+            .contains(&target)
+    );
 }
 
 #[test]
-fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in() {
+fn auth_and_replay_human_reports_include_details_without_logging() {
     let mut server = mockito::Server::new();
     let mock = server
         .mock("GET", "/items")
@@ -500,6 +548,10 @@ fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in
         "--log-level",
         "off",
     ];
+    let mut removed_flag = auth_args.to_vec();
+    removed_flag.push("--include-sensitive");
+    let output = run(&directory, &removed_flag);
+    assert!(!output.status.success());
     let output = run(&directory, &auth_args);
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -508,16 +560,9 @@ fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in
         stdout.contains("GET /items: completed, HTTP 200"),
         "{stdout}"
     );
-    assert!(!stdout.contains("report-test-secret"));
-    assert!(!stdout.contains("private-body"));
-    assert!(output.stderr.is_empty());
-
-    let mut args = auth_args.to_vec();
-    args.push("--include-sensitive");
-    let output = run(&directory, &args);
-    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("report-test-secret"));
     assert!(stdout.contains("private-body"));
+    assert!(output.stderr.is_empty());
 
     let corpus = directory.join("corpus");
     let output = run(
@@ -532,6 +577,9 @@ fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in
         ],
     );
     assert!(output.status.success());
+    let corpus_report = String::from_utf8_lossy(&output.stdout);
+    assert!(corpus_report.starts_with("Corpus generation report\nInputs generated: "));
+    assert!(!corpus_report.contains("Graph report directory:"));
     let input = fs::read_dir(&corpus)
         .unwrap()
         .next()
@@ -554,16 +602,10 @@ fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Replay report"));
     assert!(stdout.contains("GET /items: finding, HTTP 200"), "{stdout}");
-    assert!(!stdout.contains("report-test-secret"));
-    assert!(!stdout.contains("private-body"));
-
-    let mut args = replay_args.to_vec();
-    args.push("--include-sensitive");
-    let output = run(&directory, &args);
-    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("report-test-secret"));
     assert!(stdout.contains("private-body"));
 
+    let mut args = replay_args.to_vec();
     args.extend(["--output-format", "json"]);
     let output = run(&directory, &args);
     let value = report(
@@ -584,6 +626,33 @@ fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in
             .contains("private-body")
     );
 
+    let output = run(
+        &directory,
+        &[
+            "reproduce",
+            input,
+            "--openapi-spec",
+            spec,
+            "--authentication",
+            auth,
+            "--log-level",
+            "debug",
+            "--log-format",
+            "json",
+        ],
+    );
+    assert!(output.status.success());
+    let events: Vec<Value> = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(events.iter().any(|event| {
+        event["fields"]["message"] == "Built replay request"
+            && event["fields"]["curl"]
+                .as_str()
+                .is_some_and(|curl| curl.contains("Bearer report-test-secret"))
+    }));
+
     drop(mock);
     let _unauthorized = server.mock("GET", "/items").with_status(401).create();
     let output = run(&directory, &auth_args);
@@ -592,13 +661,12 @@ fn auth_and_replay_human_reports_are_independent_of_logging_and_sensitive_opt_in
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stdout.contains("Result: failed"));
     assert!(stdout.contains("GET /items: unauthorized, HTTP 401"));
-    assert!(!stdout.contains("report-test-secret"));
-    assert!(!stderr.contains("report-test-secret"));
+    assert!(stdout.contains("report-test-secret"));
     assert!(!stderr.contains("HTTP 401"));
 }
 
 #[test]
-fn sensitive_response_bodies_can_be_requested_in_full() {
+fn response_bodies_can_be_requested_in_full() {
     let mut server = mockito::Server::new();
     let body = "x".repeat(1100);
     let _mock = server
@@ -612,7 +680,6 @@ fn sensitive_response_bodies_can_be_requested_in_full() {
         "verify-auth",
         "--openapi-spec",
         spec.to_str().unwrap(),
-        "--include-sensitive",
         "--output-format",
         "json",
         "--log-level",
@@ -651,10 +718,29 @@ fn version_json_matches_schema_and_unsupported_formats_are_rejected() {
         true,
     );
     assert!(!value["version"].as_str().unwrap().is_empty());
+    let output = run(&directory, &["--output-format", "json", "version"]);
+    report(
+        &output,
+        include_str!("../schemas/version-report.schema.json"),
+        true,
+    );
     for command in ["license", "sbom"] {
-        let output = run(&directory, &[command, "--output-format", "json"]);
+        let help = run(&directory, &[command, "--help"]);
+        assert!(help.status.success());
+        let help = String::from_utf8_lossy(&help.stdout);
+        assert!(!help.contains("--output-format"));
+        assert!(!help.contains("--log-format"));
+        for flag in ["--output-format", "--log-format"] {
+            let value = "json";
+            let output = run(&directory, &[command, flag, value]);
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+            let output = run(&directory, &[flag, value, command]);
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+        }
+        let output = run(&directory, &["--output-format", "human-readable", command]);
         assert!(!output.status.success());
         assert!(output.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("does not support JSON"));
     }
 }

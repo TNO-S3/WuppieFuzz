@@ -142,6 +142,7 @@ where
     cookie_store: Arc<CookieStoreMutex>,
 
     http_client: Client,
+    http_default_headers: reqwest::header::HeaderMap,
 
     coverage_client: Box<dyn CoverageClient>,
     endpoint_client: Arc<Mutex<EndpointCoverageClient>>,
@@ -241,7 +242,8 @@ where
         endpoint_client: Arc<Mutex<EndpointCoverageClient>>,
         otel_trace_processing_metrics: Option<SharedOtelTraceProcessingMetrics>,
     ) -> anyhow::Result<Self> {
-        let (authentication, cookie_store, http_client) = build_http_client(api)?;
+        let (authentication, cookie_store, http_client, http_default_headers) =
+            build_http_client(api)?;
 
         Ok(Self {
             observers,
@@ -250,6 +252,7 @@ where
             config,
 
             http_client,
+            http_default_headers,
             authentication,
             cookie_store,
 
@@ -422,7 +425,18 @@ where
                 build_request_start,
             );
 
-            let curl_request = CurlRequest(&request_built, &self.authentication);
+            let curl_request = match CurlRequest::new(
+                &request_built,
+                &self.http_default_headers,
+                &self.cookie_store,
+            ) {
+                Ok(curl_request) => curl_request,
+                Err(error) => {
+                    tracing::error!(%error, "Failed to construct curl command");
+                    stop_reason = SequenceStopReason::RequestBuildError;
+                    break;
+                }
+            };
             let report_request_start = Instant::now();
             let reporter_request_id = self.reporter.report_request(
                 &request,

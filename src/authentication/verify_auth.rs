@@ -248,7 +248,7 @@ fn format_credentials(authentication: &Authentication) -> String {
 }
 
 /// Verifies authentication and writes the final report independently of logging.
-pub fn verify_auth(api: Spec, verbose: u8, include_sensitive: bool) -> Result<()> {
+pub fn verify_auth(api: Spec, verbose: u8) -> Result<()> {
     // Get the API server from the OpenAPI spec
     let server = api
         .servers
@@ -301,10 +301,8 @@ pub fn verify_auth(api: Spec, verbose: u8, include_sensitive: bool) -> Result<()
                         outcome,
                         Some(exchange.status.as_u16()),
                     ));
-                    if include_sensitive {
-                        exchanges.push(sensitive_exchange(exchange, options));
-                        human_exchanges.push_str(&format_exchange(exchange, options));
-                    }
+                    exchanges.push(sensitive_exchange(exchange, options));
+                    human_exchanges.push_str(&format_exchange(exchange, options));
                 }
                 ProbeResult::SendFailed => {
                     requests.push(RequestResult::new(index, "GET", path, "send_failed", None))
@@ -332,20 +330,14 @@ pub fn verify_auth(api: Spec, verbose: u8, include_sensitive: bool) -> Result<()
         }
     };
     let failure_details = match &outcome {
-        Outcome::SendFailed { endpoint, error } if include_sensitive => {
-            Some(format!("{endpoint}: {error}"))
-        }
-        Outcome::BuildFailed { endpoint, error } if include_sensitive => {
-            Some(format!("{endpoint}: {error:#}"))
-        }
+        Outcome::SendFailed { endpoint, error } => Some(format!("{endpoint}: {error}")),
+        Outcome::BuildFailed { endpoint, error } => Some(format!("{endpoint}: {error:#}")),
         _ => None,
     };
-    let sensitive = include_sensitive.then(|| {
-        serde_json::json!({
-            "credentials": format_credentials(&authentication),
-            "exchanges": exchanges,
-            "failure_details": failure_details,
-        })
+    let sensitive = serde_json::json!({
+        "credentials": format_credentials(&authentication),
+        "exchanges": exchanges,
+        "failure_details": failure_details,
     });
     let status = if outcome.is_success() {
         "success"
@@ -359,16 +351,14 @@ pub fn verify_auth(api: Spec, verbose: u8, include_sensitive: bool) -> Result<()
     for request in &requests {
         let _ = write!(human, "\n{}", request.human());
     }
-    if include_sensitive {
-        let _ = write!(
-            human,
-            "\n\n{}{}",
-            format_credentials(&authentication),
-            human_exchanges
-        );
-        if let Some(details) = failure_details {
-            let _ = write!(human, "\nFailure details: {details}");
-        }
+    let _ = write!(
+        human,
+        "\n\n{}{}",
+        format_credentials(&authentication),
+        human_exchanges
+    );
+    if let Some(details) = failure_details {
+        let _ = write!(human, "\nFailure details: {details}");
     }
     write_report(
         Configuration::must_get().output_format,

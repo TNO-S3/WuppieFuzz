@@ -29,23 +29,18 @@
       }
     },
     "sensitive": {
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["index", "curl", "response_body", "error"],
-            "properties": {
-              "index": { "type": "integer", "minimum": 0 },
-              "curl": { "type": "string" },
-              "response_body": { "type": ["string", "null"] },
-              "error": { "type": ["string", "null"] }
-            },
-            "additionalProperties": false
-          }
-        }
-      ]
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "curl", "response_body", "error"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "curl": { "type": "string" },
+          "response_body": { "type": ["string", "null"] },
+          "error": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false
