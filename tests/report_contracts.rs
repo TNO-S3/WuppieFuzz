@@ -196,6 +196,32 @@ fn command_outputs_match_their_schemas() {
         true,
     );
     assert_eq!(summary["summary"]["non_reproducible"], 1);
+    let human_dedup = directory.join("dedup-human");
+    let output = run(
+        &directory,
+        &[
+            "dedup",
+            crashes.to_str().unwrap(),
+            "--output",
+            human_dedup.to_str().unwrap(),
+            "--openapi-spec",
+            spec,
+            "--log-level",
+            "off",
+        ],
+    );
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!(
+            "Deduplication report\nFiles processed: 1\nReproduced: 0\nUnique clusters: 0\nNon-reproducible: 1\nSkipped: 0\nCluster report: {}\n",
+            human_dedup
+                .canonicalize()
+                .unwrap()
+                .join("clusters.json")
+                .display()
+        )
+    );
     let clusters: Value =
         serde_json::from_slice(&fs::read(dedup.join("clusters.json")).unwrap()).unwrap();
     let schema: Value =
@@ -316,6 +342,28 @@ fn command_outputs_match_their_schemas() {
         true,
     );
     assert_eq!(summary["summary"]["unique_clusters"], 1);
+    let human_dedup = directory.join("dedup-with-findings-human");
+    let output = run(
+        &directory,
+        &[
+            "dedup",
+            crashes.to_str().unwrap(),
+            "--output",
+            human_dedup.to_str().unwrap(),
+            "--openapi-spec",
+            spec,
+            "--minimize",
+            "--log-level",
+            "off",
+        ],
+    );
+    assert!(output.status.success());
+    let human = String::from_utf8_lossy(&output.stdout);
+    let minimization = &summary["summary"]["minimization"];
+    assert!(human.contains(&format!(
+        "Minimization:\n  Minimized: {}\n  Unchanged: {}\n  Failed: {}\n",
+        minimization["minimized"], minimization["unchanged"], minimization["failed"]
+    )));
     let clusters: Value =
         serde_json::from_slice(&fs::read(dedup.join("clusters.json")).unwrap()).unwrap();
     let schema: Value =

@@ -82,6 +82,9 @@ received from the target.
 
 ## JSON report contracts
 
+See [command output examples](report-examples.md) for human-readable and JSON
+reports and structured logging examples.
+
 Schemas use JSON Schema draft 2020-12 and live in [`../schemas`](../schemas/).
 They describe WuppieFuzz-owned formats:
 

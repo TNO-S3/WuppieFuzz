@@ -126,11 +126,23 @@ pub fn dedup_crashes(
     write_report(&output_directory, &report)?;
     log_summary(&report.summary, &output_directory);
 
+    let minimization = report
+        .summary
+        .minimization
+        .as_ref()
+        .map(|summary| {
+            format!(
+                "Minimization:\n  Minimized: {}\n  Unchanged: {}\n  Failed: {}\n",
+                summary.minimized, summary.unchanged, summary.failed
+            )
+        })
+        .unwrap_or_default();
     write_command_report(
         config.output_format,
         &format!(
-            "Deduplicated {} files into {} clusters ({} non-reproducible, {} skipped). Report: {}",
+            "Deduplication report\nFiles processed: {}\nReproduced: {}\nUnique clusters: {}\nNon-reproducible: {}\nSkipped: {}\n{minimization}Cluster report: {}",
             report.summary.total_files,
+            report.summary.reproduced,
             report.summary.unique_clusters,
             report.summary.non_reproducible,
             report.summary.skipped,
