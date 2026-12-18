@@ -124,28 +124,28 @@ pub(crate) fn parse_export_trace_service_request(
         for scope_spans in resource_spans.scope_spans {
             for span in scope_spans.spans {
                 if span.trace_id.len() != 16 {
-                    log::warn!(
-                        "Received OTLP span '{}' with invalid trace ID length {}; skipping span",
-                        span.name,
-                        span.trace_id.len()
+                    tracing::warn!(
+                        span = span.name,
+                        length = span.trace_id.len(),
+                        "Skipping OTLP span with invalid trace ID length"
                     );
                     continue;
                 }
 
                 if span.span_id.len() != 8 {
-                    log::warn!(
-                        "Received OTLP span '{}' with invalid span ID length {}; skipping span",
-                        span.name,
-                        span.span_id.len()
+                    tracing::warn!(
+                        span = span.name,
+                        length = span.span_id.len(),
+                        "Skipping OTLP span with invalid span ID length"
                     );
                     continue;
                 }
 
                 if !span.parent_span_id.is_empty() && span.parent_span_id.len() != 8 {
-                    log::warn!(
-                        "Received OTLP span '{}' with invalid parent span ID length {}; skipping span",
-                        span.name,
-                        span.parent_span_id.len()
+                    tracing::warn!(
+                        span = span.name,
+                        length = span.parent_span_id.len(),
+                        "Skipping OTLP span with invalid parent span ID length"
                     );
                     continue;
                 }
@@ -280,7 +280,7 @@ async fn handle_otlp_http_fallback(
     method: Method,
     uri: Uri,
 ) -> Response {
-    log::warn!(
+    tracing::warn!(
         "OTLP receiver rejected {} {}: only POST /v1/traces is supported",
         method,
         uri
@@ -306,9 +306,9 @@ pub(crate) async fn handle_otlp_http_request(
     body: Bytes,
 ) -> Response {
     if !is_binary_protobuf_content_type(&headers) {
-        log::warn!(
-            "OTLP receiver rejected request with unsupported Content-Type {:?}; only application/x-protobuf is currently supported",
-            header_value(&headers, header::CONTENT_TYPE)
+        tracing::warn!(
+            content_type = ?header_value(&headers, header::CONTENT_TYPE),
+            "OTLP receiver rejected unsupported content type; only application/x-protobuf is supported"
         );
         update_rejected_metric(&state.metrics);
         return error_response(
@@ -320,7 +320,7 @@ pub(crate) async fn handle_otlp_http_request(
     let body = match decode_body(&headers, body) {
         Ok(body) => body,
         Err(error) => {
-            log::warn!("{error}");
+            tracing::warn!(error = %error, "Failed to decode OTLP request");
             if error.contains("unsupported Content-Encoding") {
                 update_rejected_metric(&state.metrics);
                 return error_response(StatusCode::UNSUPPORTED_MEDIA_TYPE, error);
@@ -339,7 +339,7 @@ pub(crate) async fn handle_otlp_http_request(
     let export = match ExportTraceServiceRequest::decode(body.as_slice()) {
         Ok(export) => export,
         Err(error) => {
-            log::warn!(
+            tracing::warn!(
                 "Failed to decode OTLP protobuf request body as ExportTraceServiceRequest: {error}"
             );
             update_decode_error_metric(&state.metrics);
@@ -359,14 +359,14 @@ pub(crate) async fn handle_otlp_http_request(
             success_response()
         }
         Err(TrySendError::Full(_)) => {
-            log::warn!("OTel arbiter queue is saturated; rejecting OTLP/HTTP export for retry");
+            tracing::warn!("OTel arbiter queue is saturated; rejecting OTLP/HTTP export for retry");
             record_engine_backpressure(&state.metrics);
             update_queue_depth(&state.span_tx, &state.metrics);
             update_rejected_metric(&state.metrics);
             service_unavailable_response("OTel arbiter is overloaded; retry export later")
         }
         Err(TrySendError::Closed(_)) => {
-            log::warn!(
+            tracing::warn!(
                 "OTLP receiver could not hand spans to the arbiter; delayed OTel guidance is unavailable"
             );
             update_rejected_metric(&state.metrics);

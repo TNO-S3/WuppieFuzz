@@ -166,9 +166,9 @@ fn ensure_crash_file(sequence: &OpenApiInput) -> String {
     let path = Path::new(CRASHES_DIR).join(&file_name);
     if !path.exists() {
         if let Err(err) = create_dir_all(CRASHES_DIR) {
-            log::warn!("Could not create directory {CRASHES_DIR} for crash files: {err}");
+            tracing::warn!(path = CRASHES_DIR, error = %err, "Failed to create reproducer directory");
         } else if let Err(err) = sequence.to_file(&path) {
-            log::warn!("Could not write crash file to {path:?}: {err}");
+            tracing::warn!(path = %path.display(), error = %err, "Failed to write reproducer");
         }
     }
     file_name
@@ -181,11 +181,10 @@ fn ensure_coverage_file(sequence: &OpenApiInput) -> String {
     let path = Path::new(COVERAGE_EXAMPLES_DIR).join(&file_name);
     if !path.exists() {
         if let Err(err) = create_dir_all(COVERAGE_EXAMPLES_DIR) {
-            log::warn!(
-                "Could not create directory {COVERAGE_EXAMPLES_DIR} for coverage examples: {err}"
-            );
+            tracing::warn!(path = COVERAGE_EXAMPLES_DIR, error = %err,
+                "Failed to create coverage example directory");
         } else if let Err(err) = sequence.to_file(&path) {
-            log::warn!("Could not write coverage example to {path:?}: {err}");
+            tracing::warn!(path = %path.display(), error = %err, "Failed to write coverage example");
         }
     }
     file_name

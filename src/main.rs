@@ -31,12 +31,11 @@ extern crate lazy_static;
 
 use anyhow::Result;
 use clap::Parser;
-use configuration::{Commands, OutputFormat};
-use env_logger::{Builder, Env};
+use configuration::{Commands, LogFormat, OutputFormat};
 #[allow(unused_imports)]
 use libafl::Fuzzer; // This may be marked unused, but will make the compiler give you crucial error messages
-use log::warn;
 use oas3::spec::Server;
+use tracing::warn;
 
 mod authentication;
 mod configuration;
@@ -47,6 +46,7 @@ mod fuzzer;
 pub mod header;
 mod initial_corpus;
 mod input;
+mod logging;
 pub mod monitors;
 mod openapi;
 pub mod openapi_mutator;
@@ -69,10 +69,27 @@ use crate::{
 pub fn main() -> Result<()> {
     let cli = configuration::Cli::parse();
     match &cli.command {
-        Commands::Version => Ok(wuppie_version::print_version()),
+        Commands::Version => {
+            let version = wuppie_version::get_wuppie_version();
+            reporting::output::write_report(
+                cli.output_format.unwrap_or(OutputFormat::HumanReadable),
+                &format!("WuppieFuzz version: {version}"),
+                &serde_json::json!({ "version": version }),
+            )
+        }
+        Commands::License if matches!(cli.output_format, Some(OutputFormat::Json)) => {
+            bail!("The license command does not support JSON output")
+        }
+        Commands::Sbom if matches!(cli.output_format, Some(OutputFormat::Json)) => {
+            bail!("The sbom command does not support JSON output")
+        }
         Commands::License => Ok(wuppie_version::print_license()),
         Commands::Sbom => Ok(wuppie_version::print_sbom()),
-        Commands::VerifyAuth { verbose, .. } => {
+        Commands::VerifyAuth {
+            verbose,
+            include_sensitive,
+            ..
+        } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
             // let mut api = get_api_spec(config.openapi_spec.as_ref().unwrap())?;
@@ -87,7 +104,7 @@ pub fn main() -> Result<()> {
                     extensions: Default::default(),
                 }];
             }
-            authentication::verify_authentication(*api, *verbose)
+            authentication::verify_authentication(*api, *verbose, *include_sensitive)
         }
         Commands::OutputCorpus {
             corpus_directory,
@@ -97,13 +114,31 @@ pub fn main() -> Result<()> {
         } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
-            Ok(initial_corpus::generate_corpus_to_files(
+            let count = initial_corpus::generate_corpus_to_files(
                 &*get_api_spec(openapi_spec)?,
                 corpus_directory,
                 report_path.as_deref(),
-            ))
+            )?;
+            reporting::output::write_report(
+                config.output_format,
+                &format!(
+                    "Generated {count} corpus inputs in {}",
+                    corpus_directory.display()
+                ),
+                &serde_json::json!({
+                    "version": 1,
+                    "inputs": count,
+                    "corpus_directory": corpus_directory,
+                    "report_directory": report_path,
+                }),
+            )
         }
-        Commands::Reproduce { crash_file, .. } => reproducer::reproduce(crash_file),
+        Commands::Reproduce {
+            crash_file,
+            verbose,
+            include_sensitive,
+            ..
+        } => reproducer::reproduce(crash_file, *verbose, *include_sensitive),
         Commands::Dedup {
             crash_directory,
             output,
@@ -116,16 +151,6 @@ pub fn main() -> Result<()> {
 
 /// Set-up logging according to the given configuration
 pub fn setup_logging(clargs: &Configuration) {
-    match clargs.output_format {
-        OutputFormat::Json => {
-            json_env_logger2::builder()
-                .filter_level(clargs.log_level)
-                .init();
-        }
-        OutputFormat::HumanReadable => {
-            Builder::from_env(Env::default())
-                .filter_level(clargs.log_level)
-                .init();
-        }
-    }
+    let format = clargs.log_format.unwrap_or(LogFormat::Human);
+    logging::init(format, clargs.log_level);
 }

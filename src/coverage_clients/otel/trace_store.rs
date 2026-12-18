@@ -240,7 +240,7 @@ impl TraceStore {
 
         let mut events = Vec::new();
         if let Some(replaced) = self.sequences.remove(&trace_id) {
-            log::warn!("Replacing active OTel sequence state for duplicate trace {trace_id}");
+            tracing::warn!(trace_id = %trace_id, "Replacing active OTel sequence for duplicate trace");
             events.push(TraceStoreEvent::DuplicateSequenceStart);
             events.extend(self.evict_state(replaced, now, EvictionReason::Capacity));
         }
@@ -278,8 +278,9 @@ impl TraceStore {
         self.seen_trace_ids.insert(trace_id.clone());
 
         let Some(state) = self.sequences.get_mut(&trace_id) else {
-            log::debug!(
-                "Ignoring OTel request root registration for unknown trace {trace_id}; sequence was not active"
+            tracing::debug!(
+                trace_id = %trace_id,
+                "Ignoring OTel request root for unknown trace"
             );
             return vec![TraceStoreEvent::RequestRootUnknownTrace];
         };
@@ -300,8 +301,9 @@ impl TraceStore {
         self.seen_trace_ids.insert(trace_id.clone());
 
         let Some(state) = self.sequences.get_mut(&trace_id) else {
-            log::debug!(
-                "Ignoring OTel sequence finish for unknown trace {trace_id}; sequence was not active"
+            tracing::debug!(
+                trace_id = %trace_id,
+                "Ignoring OTel sequence finish for unknown trace"
             );
             return vec![TraceStoreEvent::SequenceFinishUnknownTrace];
         };

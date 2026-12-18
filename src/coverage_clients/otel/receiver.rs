@@ -62,7 +62,7 @@ async fn run_http_receiver(
     let listener = match TcpListener::from_std(listener) {
         Ok(listener) => listener,
         Err(error) => {
-            log::warn!("Failed to convert OTLP/HTTP listener to Tokio listener: {error}");
+            tracing::warn!(error = %error, "Failed to initialize OTLP/HTTP listener");
             return;
         }
     };
@@ -75,7 +75,7 @@ async fn run_http_receiver(
         .with_graceful_shutdown(shutdown)
         .await
     {
-        log::warn!("OTLP/HTTP receiver stopped with error: {error}");
+        tracing::warn!(error = %error, "OTLP/HTTP receiver stopped");
     }
 }
 
@@ -88,7 +88,7 @@ async fn run_grpc_receiver(
     let listener = match TcpListener::from_std(listener) {
         Ok(listener) => listener,
         Err(error) => {
-            log::warn!("Failed to convert OTLP/gRPC listener to Tokio listener: {error}");
+            tracing::warn!(error = %error, "Failed to initialize OTLP/gRPC listener");
             return;
         }
     };
@@ -102,7 +102,7 @@ async fn run_grpc_receiver(
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await
     {
-        log::warn!("OTLP/gRPC receiver stopped with error: {error}");
+        tracing::warn!(error = %error, "OTLP/gRPC receiver stopped");
     }
 }
 
@@ -130,34 +130,36 @@ pub(crate) fn start_otel_receiver(
         let http_bound_addr = listener
             .local_addr()
             .context("failed to read bound OTLP/HTTP receiver address")?;
-        log::info!(
-            "Started built-in OTLP/HTTP receiver on {http_bound_addr}; point target auto-instrumentation at http://<this-host>:{}/v1/traces",
-            http_bound_addr.port()
+        tracing::info!(
+            address = %http_bound_addr,
+            "Started OTLP/HTTP receiver; point target instrumentation at http://<this-host>:PORT/v1/traces"
         );
         if http_bound_addr.ip().is_loopback() {
-            log::warn!(
-                "The OTLP/HTTP receiver is bound to loopback ({http_bound_addr}); containerized fuzzing targets will usually not be able to reach it"
+            tracing::warn!(
+                address = %http_bound_addr,
+                "OTLP/HTTP receiver is bound to loopback; containerized targets may not reach it"
             );
         }
     } else {
-        log::info!("Built-in OTLP/HTTP receiver disabled");
+        tracing::info!("Built-in OTLP/HTTP receiver disabled");
     }
 
     if let Some(listener) = &grpc_listener {
         let grpc_bound_addr = listener
             .local_addr()
             .context("failed to read bound OTLP/gRPC receiver address")?;
-        log::info!(
-            "Started built-in OTLP/gRPC receiver on {grpc_bound_addr}; point target auto-instrumentation at grpc://<this-host>:{}",
-            grpc_bound_addr.port()
+        tracing::info!(
+            address = %grpc_bound_addr,
+            "Started OTLP/gRPC receiver; point target instrumentation at grpc://<this-host>:PORT"
         );
         if grpc_bound_addr.ip().is_loopback() {
-            log::warn!(
-                "The OTLP/gRPC receiver is bound to loopback ({grpc_bound_addr}); containerized fuzzing targets will usually not be able to reach it"
+            tracing::warn!(
+                address = %grpc_bound_addr,
+                "OTLP/gRPC receiver is bound to loopback; containerized targets may not reach it"
             );
         }
     } else {
-        log::info!("Built-in OTLP/gRPC receiver disabled");
+        tracing::info!("Built-in OTLP/gRPC receiver disabled");
     }
 
     let (job_tx, job_rx) = tokio::sync::mpsc::channel(DEFAULT_ARBITER_QUEUE_CAPACITY);
@@ -177,7 +179,7 @@ pub(crate) fn start_otel_receiver(
             let runtime = match runtime::Builder::new_current_thread().enable_all().build() {
                 Ok(runtime) => runtime,
                 Err(error) => {
-                    log::error!("Failed to start OTEL Tokio runtime: {error}");
+                    tracing::error!(error = %error, "Failed to start OTel runtime");
                     return;
                 }
             };

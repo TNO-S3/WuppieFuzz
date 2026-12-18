@@ -58,21 +58,25 @@ fn send_arbiter_message(
             Ok(())
         }
         Err(TrySendError::Full(message)) => {
-            log::warn!(
-                "OTel arbiter queue is saturated while sending {description}; applying backpressure until the arbiter catches up"
+            tracing::warn!(
+                message_type = description,
+                "OTel arbiter queue is full; applying backpressure"
             );
             record_engine_backpressure(metrics);
             job_tx.blocking_send(message).map_err(|error| {
-                log::warn!(
-                    "OTel arbiter queue disconnected while sending {description}; delayed OTel guidance is disabled: {error}"
+                tracing::warn!(
+                    message_type = description,
+                    error = %error,
+                    "OTel arbiter queue disconnected; delayed guidance is disabled"
                 );
             })?;
             record_engine_queue_depth(metrics, job_tx.max_capacity() - job_tx.capacity());
             Ok(())
         }
         Err(TrySendError::Closed(_)) => {
-            log::warn!(
-                "OTel arbiter queue disconnected while sending {description}; delayed OTel guidance is disabled"
+            tracing::warn!(
+                message_type = description,
+                "OTel arbiter queue disconnected; delayed guidance is disabled"
             );
             Err(())
         }
@@ -273,9 +277,9 @@ impl CoverageClient for OtelCoverageClient {
 
         let file_path = report_path.join("otel_coverage.txt");
         if let Err(error) = std::fs::write(&file_path, out.as_bytes()) {
-            log::error!("Failed to write OTel coverage report to {file_path:?}: {error}");
+            tracing::error!(path = %file_path.display(), error = %error, "Failed to write OTel coverage report");
         } else {
-            log::info!("OTel coverage report written to {file_path:?}");
+            tracing::info!(path = %file_path.display(), "OTel coverage report written");
         }
     }
 
@@ -317,7 +321,7 @@ impl DelayedGuidance for OtelCoverageClient {
         }
 
         let traceparent = format!("00-{trace_id}-{parent_id}-01");
-        log::trace!("Injecting sequence-scoped traceparent: {traceparent}");
+        tracing::trace!(traceparent, "Injecting sequence-scoped traceparent");
         Some(traceparent)
     }
 
@@ -351,7 +355,7 @@ impl DelayedGuidance for OtelCoverageClient {
     fn drain_promoted_inputs(&mut self) -> Vec<OpenApiInput> {
         let mut promoted = Vec::new();
         while let Ok(candidate) = self.promotion_rx.try_recv() {
-            log::debug!(
+            tracing::debug!(
                 "Drained delayed OTel promotion candidate {}",
                 candidate.submission_id
             );

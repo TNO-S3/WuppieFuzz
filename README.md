@@ -136,6 +136,52 @@ coverage reports with LCOV for Python code.
 
 ## Reports
 
+At the end of a fuzzing campaign, WuppieFuzz writes a summary to stdout,
+independently of `--log-level`. It includes the stop reason, finding
+observations, and request and sequence counts for corpus minimization and
+fuzzing. Request counts include responses received, not requests that failed
+or timed out. Finding observations count repeated occurrences and request
+timeouts; they are not a count of unique issues or saved reproducer files.
+The reproducer directory may also contain files from earlier runs.
+
+Use `--output-format=json` on `fuzz` for a single JSON summary on stdout
+instead. The JSON report has `version`, `stop_reason`, `findings_observed`,
+`reproducer_directory`, `corpus_minimization`, `fuzzing`, and `total` fields. Each phase has
+`duration_seconds`, `sequences`, and `requests`. This changes the previous
+behavior of `--output-format=json`, which selected JSON logging for `fuzz`.
+While a campaign runs, periodic progress snapshots are logged at INFO and are
+therefore suppressed at lower log levels.
+
+The summary is produced after the fuzzing loop stops; failures during setup or
+corpus minimization and forced termination may prevent it from being written.
+
+### Diagnostic logging
+
+Logs go to stderr and are controlled separately from the final report.
+Use `--log-format=json` for newline-delimited JSON events or
+`--log-format=human` for readable text. Each JSON event includes a timestamp,
+level, target, and `fields`, including `fields.message` and any structured
+event data. Dependency events and older messages may have fewer fields.
+`--log-level` (or `LOG_LEVEL`) sets the global severity; target-specific
+`RUST_LOG` directives can override it. The CLI `--log-format` also overrides
+`log_format: human` or `log_format: json` in the YAML configuration.
+
+Logs default to human-readable for all commands regardless of `--output-format`.
+This changes previous non-fuzz behavior where JSON `output_format` also selected
+JSON logs. Non-log diagnostics can also appear on stderr, so
+stderr is not guaranteed to contain only JSON. Logs, especially at TRACE level,
+can contain request data or credentials; treat them as sensitive.
+
+`verify-auth`, `reproduce`, `dedup`, `output-corpus`, and `version` also accept
+`--output-format=json`. Authentication verification and replay include
+per-request outcomes in both formats, independently of the log level.
+Credentials and exchange details are omitted by default; use
+`--include-sensitive` on either command to include them. This changes previous
+human-readable authentication output, which displayed credentials by default.
+Endpoints may include literal path values, and some logs can contain secrets.
+See [logging and report contracts](docs/observability.md) for details and links
+to the JSON Schemas.
+
 When you WuppieFuzz with the `--report` flag, a subdirectory is made inside
 `reports/` with a timestamp as its name. All supported coverage report(s) are
 written into this subdirectory. There are two types of coverage reports:

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WuppieFuzz output-corpus summary, version 1",
+  "type": "object",
+  "required": ["version", "inputs", "corpus_directory", "report_directory"],
+  "properties": {
+    "version": { "const": 1 },
+    "inputs": { "type": "integer", "minimum": 0 },
+    "corpus_directory": { "type": "string" },
+    "report_directory": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

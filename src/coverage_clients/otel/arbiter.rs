@@ -72,14 +72,14 @@ fn process_resolutions(
                         shared_metrics.sequences_promoted.saturating_add(1);
                 }
 
-                log::debug!(
-                    "OTel arbiter marked sequence submission {} for trace {} as novel",
-                    candidate.submission_id,
-                    trace_id
+                tracing::debug!(
+                    submission_id = candidate.submission_id,
+                    trace_id = %trace_id,
+                    "OTel sequence marked as novel"
                 );
 
                 if promotion_tx.send(candidate).is_err() {
-                    log::warn!(
+                    tracing::warn!(
                         "OTel promotion channel disconnected; delayed OTel seed promotion is unavailable"
                     );
                     return false;
@@ -93,9 +93,14 @@ fn process_resolutions(
                 was_novel,
                 reason,
             } => {
-                log::debug!(
-                    "OTel sequence {trace_id} evicted after {:?}: saw {seen_parent_ids}/{expected_parent_ids} registered request roots, novel={was_novel}, reason={reason:?}",
-                    lifetime
+                tracing::debug!(
+                    trace_id = %trace_id,
+                    elapsed_seconds = lifetime.as_secs_f64(),
+                    seen_parent_ids,
+                    expected_parent_ids,
+                    was_novel,
+                    reason = ?reason,
+                    "OTel sequence evicted"
                 );
             }
             TraceStoreEvent::NonNovel {
@@ -103,8 +108,11 @@ fn process_resolutions(
                 expected_parent_ids,
                 seen_parent_ids,
             } => {
-                log::debug!(
-                    "OTel sequence {trace_id} evicted without new coverage after seeing {seen_parent_ids}/{expected_parent_ids} registered request roots"
+                tracing::debug!(
+                    trace_id = %trace_id,
+                    seen_parent_ids,
+                    expected_parent_ids,
+                    "OTel sequence evicted without new coverage"
                 );
             }
             TraceStoreEvent::Dropped {
@@ -113,9 +121,12 @@ fn process_resolutions(
                 seen_parent_ids,
                 waited,
             } => {
-                log::debug!(
-                    "OTel sequence {trace_id} evicted after {:?} without spans: saw {seen_parent_ids}/{expected_parent_ids} registered request roots",
-                    waited
+                tracing::debug!(
+                    trace_id = %trace_id,
+                    elapsed_seconds = waited.as_secs_f64(),
+                    seen_parent_ids,
+                    expected_parent_ids,
+                    "OTel sequence evicted without spans"
                 );
             }
             TraceStoreEvent::SequenceStarted
@@ -164,7 +175,7 @@ pub(crate) async fn run_otel_arbiter(
             _ = shutdown_rx.changed() => break,
             message = job_rx.recv() => {
                 let Some(message) = message else {
-                    log::warn!("OTel arbiter input channel disconnected; delayed OTel promotion will stop");
+                    tracing::warn!("OTel arbiter input channel disconnected; delayed OTel promotion will stop");
                     break;
                 };
 

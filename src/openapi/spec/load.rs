@@ -81,9 +81,11 @@ fn fill_in_missing_info_fields(contents: &str, filename: &Path) -> String {
     ] {
         let key = serde_yaml::Value::String(field.to_string());
         if is_blank(info.get(&key)) {
-            log::warn!(
-                "OpenAPI spec at {} is missing info.{field}; using placeholder value {default:?}",
-                filename.to_string_lossy()
+            tracing::warn!(
+                path = %filename.display(),
+                field,
+                placeholder = default,
+                "OpenAPI specification is missing an info field; using placeholder"
             );
             info.insert(key, serde_yaml::Value::String(default.to_string()));
             patched = true;
@@ -167,12 +169,9 @@ pub fn openapi_from_file(filename: &Path) -> Result<Spec> {
     // Reaching this point at all means the spec isn't fully standards-compliant
     // (every strategy above failed), so make sure the user finds out, even
     // though we recover from it automatically.
-    log::warn!(
-        "OpenAPI spec at {} could not be parsed as standard OpenAPI v3.2, v3.1, v3.0 or Swagger \
-         v2; \
-         retrying with more lenient fallback parsing. This does not affect fuzzing, but you may \
-         want to validate the spec for standards compliance.",
-        filename.to_string_lossy()
+    tracing::warn!(
+        path = %filename.display(),
+        "OpenAPI specification failed standard parsing; trying lenient fallback"
     );
     let mut try_roas = |contents: &str, context: &'static str| -> Option<Spec> {
         try_strategy(roas_from_str(contents, filename).context(context))
@@ -221,7 +220,7 @@ fn warn_with_bullets<T: std::fmt::Display>(header: &str, items: &[T]) {
     if items.is_empty() {
         return;
     }
-    log::warn!(
+    tracing::warn!(
         "{header}\n{}",
         items
             .iter()
@@ -277,10 +276,10 @@ fn upgrade_versioned_openapi(
     filename: &Path,
 ) -> Result<openapiv3::OpenAPI> {
     catch_panic(|| spec.upgrade()).map_err(|message| {
-        log::warn!(
-            "OpenAPI spec at {} uses a non-standard construct that crashed the Swagger/OpenAPI \
-             2.0-3.0 parser ({message}); trying other parsing strategies.",
-            filename.to_string_lossy()
+        tracing::warn!(
+            path = %filename.display(),
+            error = %message,
+            "Swagger/OpenAPI parser panicked; trying other parsing strategies"
         );
         anyhow::anyhow!("panicked while upgrading OpenAPI v2/v3.0 document: {message}")
     })
@@ -365,11 +364,10 @@ fn roas_from_str(file_contents: &str, filename: &Path) -> Result<Spec> {
         Some(
             catch_panic(|| upgrade(spec))
                 .map_err(|message| {
-                    log::warn!(
-                        "OpenAPI spec at {} uses a non-standard construct that crashed the \
-                         `roas` parser while upgrading to a newer OpenAPI version ({message}); \
-                         trying other parsing strategies.",
-                        filename.to_string_lossy()
+                    tracing::warn!(
+                        path = %filename.display(),
+                        error = %message,
+                        "OpenAPI upgrade parser panicked; trying other parsing strategies"
                     );
                     anyhow::anyhow!("panicked while upgrading with roas: {message}")
                 })

@@ -23,7 +23,7 @@ pub(crate) fn recursion_limit_exceeded(
     message: impl FnOnce() -> String,
 ) -> bool {
     if recursion_depth >= limit {
-        warned.call_once(|| log::warn!("{}", message()));
+        warned.call_once(|| tracing::warn!("{}", message()));
         true
     } else {
         false

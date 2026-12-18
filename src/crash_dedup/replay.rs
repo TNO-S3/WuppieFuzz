@@ -247,9 +247,7 @@ fn replay_request(
     let mut request = request.clone();
 
     if let Err(error) = request.resolve_parameter_references(parameter_feedback) {
-        log::debug!(
-            "Cannot instantiate request while replaying crash: missing backreference: {error}"
-        );
+        tracing::debug!(error = %error, "Cannot resolve replay request parameter");
         return Ok(ReplayStep::Stop(error.to_string()));
     }
 
@@ -323,7 +321,7 @@ fn build_replay_request(
         match build_request_from_input(client, authentication, cookie_store, api, request) {
             Ok(builder) => builder.timeout(Duration::from_millis(request_timeout_ms)),
             Err(error) => {
-                log::warn!("Could not generate HTTP request while replaying crash: {error}");
+                tracing::warn!(error = %error, "Failed to generate replay request");
                 return Ok(BuiltReplayRequest::Skip);
             }
         };
@@ -331,7 +329,7 @@ fn build_replay_request(
     match request_builder.build() {
         Ok(request) => Ok(BuiltReplayRequest::Request(Box::new(request))),
         Err(error) => {
-            log::warn!("Reqwest failed to build replay request: {error}");
+            tracing::warn!(error = %error, "Failed to build replay request");
             Ok(BuiltReplayRequest::Stop(error.to_string()))
         }
     }

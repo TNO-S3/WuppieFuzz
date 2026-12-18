@@ -4,6 +4,7 @@
 use std::{
     borrow::Cow,
     fmt,
+    io::Write,
     time::{Duration, Instant},
 };
 
@@ -19,8 +20,9 @@ use libafl_bolts::{ClientId, Error, format_duration};
 use serde_json::json;
 
 use crate::{
-    configuration::{Configuration, OutputFormat},
-    executor::ExecutionCounts,
+    configuration::OutputFormat,
+    executor::{CampaignStopReason, ExecutionCounts},
+    state::CRASHES_DIR,
     types::EventManagerType,
 };
 
@@ -86,7 +88,7 @@ impl PhaseSummary {
             )
         };
         format!(
-            "[Fuzzing campaign summary] {phase}: time: {}, executed sequences: {}, requests: {}, {rates}",
+            "{phase}: time: {}, executed sequences: {}, requests: {}, {rates}",
             format_summary_duration(self.duration),
             self.counts.sequences,
             self.counts.requests,
@@ -94,11 +96,51 @@ impl PhaseSummary {
     }
 }
 
-pub(crate) fn log_campaign_summary(minimization: &PhaseSummary, fuzzing: &PhaseSummary) {
+pub(crate) fn write_campaign_report(
+    writer: &mut impl Write,
+    format: OutputFormat,
+    minimization: &PhaseSummary,
+    fuzzing: &PhaseSummary,
+    findings: u64,
+    stop_reason: CampaignStopReason,
+) -> anyhow::Result<()> {
     let total = minimization.combined(fuzzing);
-    log::info!("{}", minimization.format("corpus minimization"));
-    log::info!("{}", fuzzing.format("fuzzing"));
-    log::info!("{}", total.format("total measured phases"));
+    let reason = stop_reason.as_str();
+    match format {
+        OutputFormat::HumanReadable => {
+            writeln!(writer, "Fuzzing campaign report")?;
+            writeln!(writer, "Stop reason: {reason}")?;
+            writeln!(writer, "Findings observed: {findings}")?;
+            writeln!(writer, "Reproducer directory: {CRASHES_DIR}")?;
+            writeln!(writer, "{}", minimization.format("corpus minimization"))?;
+            writeln!(writer, "{}", fuzzing.format("fuzzing"))?;
+            writeln!(writer, "{}", total.format("total measured phases"))?;
+        }
+        OutputFormat::Json => {
+            let phase = |summary: &PhaseSummary| {
+                json!({
+                    "duration_seconds": summary.duration.as_secs_f64(),
+                    "sequences": summary.counts.sequences,
+                    "requests": summary.counts.requests,
+                })
+            };
+            serde_json::to_writer(
+                &mut *writer,
+                &json!({
+                    "version": 1,
+                    "stop_reason": reason,
+                    "findings_observed": findings,
+                    "reproducer_directory": CRASHES_DIR,
+                    "corpus_minimization": phase(minimization),
+                    "fuzzing": phase(fuzzing),
+                    "total": phase(&total),
+                }),
+            )?;
+            writeln!(writer)?;
+        }
+    }
+    writer.flush()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -163,23 +205,107 @@ mod phase_summary_tests {
                 .contains("avg seq/sec: n/a, avg req/sec: n/a")
         );
     }
+
+    #[test]
+    fn campaign_report_is_independent_of_logging() {
+        let empty = ExecutionCounts::default();
+        let end = ExecutionCounts {
+            sequences: 2,
+            requests: 3,
+        };
+        let minimization = PhaseSummary::new(Duration::from_secs(1), empty, end);
+        let fuzzing = PhaseSummary::new(Duration::from_secs(2), end, end);
+        let mut output = Vec::new();
+
+        write_campaign_report(
+            &mut output,
+            OutputFormat::HumanReadable,
+            &minimization,
+            &fuzzing,
+            1,
+            CampaignStopReason::Timeout,
+        )
+        .unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains("Stop reason: timeout"));
+        assert!(text.contains("Findings observed: 1"));
+        assert!(
+            text.contains("total measured phases: time: 3s, executed sequences: 2, requests: 3")
+        );
+    }
+
+    #[test]
+    fn json_report_has_structured_counts_and_failure_reason() {
+        let empty = ExecutionCounts::default();
+        let end = ExecutionCounts {
+            sequences: 2,
+            requests: 3,
+        };
+        let minimization = PhaseSummary::new(Duration::from_secs(1), empty, end);
+        let fuzzing = PhaseSummary::new(Duration::from_secs(2), end, end);
+        let mut output = Vec::new();
+
+        write_campaign_report(
+            &mut output,
+            OutputFormat::Json,
+            &minimization,
+            &fuzzing,
+            0,
+            CampaignStopReason::TransportError,
+        )
+        .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(report["version"], 1);
+        assert_eq!(report["stop_reason"], "transport_error");
+        assert_eq!(report["findings_observed"], 0);
+        assert_eq!(report["reproducer_directory"], "./crashes");
+        assert_eq!(report["total"]["duration_seconds"], 3.0);
+        assert_eq!(report["total"]["sequences"], 2);
+        assert_eq!(report["total"]["requests"], 3);
+    }
 }
 
 /// Constructs an event manager
 pub fn construct_event_mgr() -> EventManagerType {
     // The Monitor trait define how the fuzzer stats are reported to the user
-    let mon = CoverageMonitor::new(Box::new(|s| log::info!("{s}")) as Box<dyn FnMut(String)>);
+    let mon = CoverageMonitor::new(Box::new(|event: MonitorEvent| {
+        tracing::info!(
+            event = event.kind,
+            corpus_size = event.corpus_size,
+            objectives = event.objectives,
+            observed_findings = event.observed_findings,
+            elapsed_seconds = event.elapsed_seconds,
+            "{}",
+            event.message
+        );
+    }) as Box<dyn FnMut(MonitorEvent)>);
 
     // The event manager handle the various events generated during the fuzzing loop
     // such as the notification of the addition of a new item to the corpus
     SimpleEventManager::new(mon)
 }
 
+/// A monitor notification and its queryable campaign context.
+pub struct MonitorEvent {
+    /// Human-readable description.
+    pub message: String,
+    /// LibAFL event kind.
+    pub kind: String,
+    /// Current corpus size.
+    pub corpus_size: u64,
+    /// Number of objectives.
+    pub objectives: u64,
+    /// Number of observed findings.
+    pub observed_findings: u64,
+    /// Elapsed monitor time.
+    pub elapsed_seconds: f64,
+}
+
 /// Tracking monitor during fuzzing.
 #[derive(Clone)]
 pub struct CoverageMonitor<F>
 where
-    F: FnMut(String),
+    F: FnMut(MonitorEvent),
 {
     print_fn: F,
     start_time: Instant,
@@ -189,7 +315,7 @@ where
 
 impl<F> Debug for CoverageMonitor<F>
 where
-    F: FnMut(String),
+    F: FnMut(MonitorEvent),
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SimpleMonitor")
@@ -201,7 +327,7 @@ where
 
 impl<F> Monitor for CoverageMonitor<F>
 where
-    F: FnMut(String),
+    F: FnMut(MonitorEvent),
 {
     fn display(
         &mut self,
@@ -209,7 +335,6 @@ where
         event_msg: &str,
         _sender_id: ClientId,
     ) -> Result<(), Error> {
-        let config = Configuration::must_get();
         // `Instant` is monotonic, so it won't go backwards relative to `start_time`.
         let total_time = Instant::now().duration_since(self.start_time);
 
@@ -227,37 +352,20 @@ where
         let default_sequences = UserStats::new(UserStatsValue::Number(0), AggregatorOps::None);
         let executed_sequences = Self::seq_stats(client_stats, &default_sequences);
 
-        let output_string = match config.output_format {
-            OutputFormat::Json => json!({
-                "event_msg": event_msg,
-                "run_time": format_duration(&total_time),
-                "objectives": objective_size,
-                "observed_crashes": observed_crashes,
-                "executed_sequences": executed_sequences,
-                "sequences_per_sec": Self::seq_sec_stats(client_stats, total_time.as_secs().try_into().unwrap()),
-                "requests": Self::req_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-                "requests_per_sec": Self::req_sec_stats(client_stats, &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None), total_time.as_secs().try_into().unwrap()),
-                "coverage": Self::cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-                "endpoint_coverage": Self::end_cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-                "current_sequence": Self::current_sequence_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-            })
-            .to_string(),
-            OutputFormat::HumanReadable => {
+        let output_string = {
             if event_msg == "Testcase" {
                 match total_execs {
-                    0 => format!(
-                            "[{event_msg}] Starting corpus loaded! Initial corpus size: {corpus_size}"
-                        ),
+                    0 => format!("Initial corpus loaded: {corpus_size} inputs"),
                     _ => format!(
-                            "[{event_msg}] The testing corpus expanded! After run time: {}, total corpus size: {corpus_size}",
-                            format_duration(&total_time),
-                        ),
+                        "Corpus updated: {corpus_size} inputs after {}",
+                        format_duration(&total_time),
+                    ),
                 }
             } else if event_msg == "UserStats" {
-                return Ok(())
+                return Ok(());
             } else {
                 format!(
-                    "[{}] run time: {}, corpus: {}, objectives: {}, observed crashes: {}, executed sequences: {}, seq/sec: {}, requests: {}, req/sec: {}, coverage: {}, endpoint coverage: {}, current sequence: {}",
+                    "{}: run time: {}, corpus: {}, objectives: {}, observed crashes: {}, executed sequences: {}, seq/sec: {}, requests: {}, req/sec: {}, coverage: {}, endpoint coverage: {}, current sequence: {}",
                     event_msg,
                     format_duration(&total_time),
                     corpus_size,
@@ -265,22 +373,54 @@ where
                     observed_crashes,
                     executed_sequences,
                     Self::seq_sec_stats(client_stats, total_time.as_secs().try_into().unwrap()),
-                    Self::req_stats(client_stats, &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None)),
-                    Self::req_sec_stats(client_stats, &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None), total_time.as_secs().try_into().unwrap()),
-                    Self::cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-                    Self::end_cov_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
-                    Self::current_sequence_stats(client_stats, &UserStats::new(UserStatsValue::String(Cow::Borrowed("unknown")), AggregatorOps::None)),
+                    Self::req_stats(
+                        client_stats,
+                        &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None)
+                    ),
+                    Self::req_sec_stats(
+                        client_stats,
+                        &UserStats::new(UserStatsValue::Number(0), AggregatorOps::None),
+                        total_time.as_secs().try_into().unwrap()
+                    ),
+                    Self::cov_stats(
+                        client_stats,
+                        &UserStats::new(
+                            UserStatsValue::String(Cow::Borrowed("unknown")),
+                            AggregatorOps::None
+                        )
+                    ),
+                    Self::end_cov_stats(
+                        client_stats,
+                        &UserStats::new(
+                            UserStatsValue::String(Cow::Borrowed("unknown")),
+                            AggregatorOps::None
+                        )
+                    ),
+                    Self::current_sequence_stats(
+                        client_stats,
+                        &UserStats::new(
+                            UserStatsValue::String(Cow::Borrowed("unknown")),
+                            AggregatorOps::None
+                        )
+                    ),
                 )
             }
-        }};
-        (self.print_fn)(output_string);
+        };
+        (self.print_fn)(MonitorEvent {
+            message: output_string,
+            kind: event_msg.to_owned(),
+            corpus_size,
+            objectives: objective_size,
+            observed_findings: observed_crashes,
+            elapsed_seconds: total_time.as_secs_f64(),
+        });
         Ok(())
     }
 }
 
 impl<F> CoverageMonitor<F>
 where
-    F: FnMut(String),
+    F: FnMut(MonitorEvent),
 {
     /// Creates the monitor, using the `current_time` as `start_time`.
     pub fn new(print_fn: F) -> Self {

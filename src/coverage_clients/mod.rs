@@ -62,23 +62,22 @@ pub fn validate_instrumentation(
         crate::configuration::CoverageConfiguration::Endpoint
             | crate::configuration::CoverageConfiguration::Otel { .. }
     ) {
-        log::debug!("Gathering initial code coverage");
+        tracing::debug!("Gathering initial code coverage");
 
         match code_coverage_client.max_coverage_ratio() {
             (0, _) => {
-                log::error!(
-                    "No initial code coverage detected. \
-                This likely indicates an issue with instrumentation. \
-                You specified {} as coverage tooling. \
-                Please ensure your target was restarted and is properly instrumented.",
-                    config.coverage_configuration.type_str()
+                tracing::error!(
+                    coverage_mode = config.coverage_configuration.type_str(),
+                    "No initial code coverage detected; check target instrumentation"
                 );
                 std::process::exit(1);
             }
             (hit, total) => {
-                log::info!(
-                    "Initial code coverage: {hit}/{total} ({}%)",
-                    (hit * 100 + total / 2) / total
+                tracing::info!(
+                    covered = hit,
+                    total,
+                    percent = (hit * 100 + total / 2) / total,
+                    "Initial code coverage"
                 );
             }
         }

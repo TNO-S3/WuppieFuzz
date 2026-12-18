@@ -25,7 +25,7 @@ use libafl::{
     state::HasExecutions,
 };
 use libafl_bolts::{current_time, prelude::OwnedMutSlice, tuples::tuple_list};
-use log::error;
+use tracing::error;
 
 use crate::{
     configuration::Configuration,
@@ -34,10 +34,10 @@ use crate::{
         endpoint::{EndpointCoverageClient, setup_endpoint_coverage},
         setup_line_coverage, validate_instrumentation,
     },
-    executor::SequenceExecutor,
+    executor::{CampaignStopReason, SequenceExecutor},
     initial_corpus::minimize_corpus,
     input::OpenApiInput,
-    monitors::{PhaseSummary, construct_event_mgr, log_campaign_summary},
+    monitors::{PhaseSummary, construct_event_mgr, write_campaign_report},
     openapi::{parse_api_spec, spec::Spec},
     openapi_mutator::havoc_mutations_openapi,
     reporting::generate_report_path,
@@ -61,9 +61,8 @@ lazy_static! {
 pub fn fuzz() -> Result<()> {
     // Preparatory stuff
     let config = &Configuration::get().map_err(anyhow::Error::msg)?;
-    let api = API.as_ref().map_err(anyhow::Error::msg)?;
-
     crate::setup_logging(config);
+    let api = API.as_ref().map_err(anyhow::Error::msg)?;
     let report_path = config.report.then(generate_report_path);
 
     let initial_corpus = crate::initial_corpus::initialize_corpus(
@@ -83,17 +82,10 @@ pub fn fuzz() -> Result<()> {
     let (mut code_coverage_client, otel_trace_processing_metrics) =
         setup_line_coverage(config, &report_path)?;
 
-    match config.coverage_configuration {
-        crate::configuration::CoverageConfiguration::Endpoint => {
-            log::info!("Coverage guidance: endpoint coverage only (no instrumentation)");
-        }
-        crate::configuration::CoverageConfiguration::Otel { .. } => {
-            log::info!("Coverage guidance: endpoint coverage plus OpenTelemetry spans");
-        }
-        _ => {
-            log::info!("Coverage guidance: endpoint coverage plus source-code coverage");
-        }
-    }
+    tracing::info!(
+        coverage_mode = config.coverage_configuration.type_str(),
+        "Coverage guidance configured"
+    );
     let combined_map_observer: CombinedMapObserverType<'_> =
         construct_observer(&mut endpoint_coverage_client, &mut code_coverage_client);
     let time_observer = TimeObserver::new("time");
@@ -154,24 +146,33 @@ pub fn fuzz() -> Result<()> {
         executor.execution_counts(),
     );
 
-    log::debug!("Start fuzzing loop");
+    tracing::debug!("Starting fuzzing loop");
     let fuzzing_counts = executor.execution_counts();
     let fuzzing_start = executor.start_timer();
+    let mut fuzz_error = None;
     loop {
-        executor.drain_otel_promotions(&mut fuzzer, &mut state, &mut mgr)?;
+        if let Err(err) = executor.drain_otel_promotions(&mut fuzzer, &mut state, &mut mgr) {
+            fuzz_error =
+                Some(anyhow::Error::new(err).context("Error processing coverage feedback"));
+            break;
+        }
 
         match fuzzer.fuzz_one(&mut stages, &mut executor, &mut state, &mut mgr) {
             Ok(_) => (),
             Err(libafl_bolts::Error::ShuttingDown) => {
-                log::info!("[Fuzzing campaign ended] Thanks for using WuppieFuzz!");
                 break;
             }
             Err(err) => {
-                return Err(err).context("Error in the fuzz loop");
+                fuzz_error = Some(anyhow::Error::new(err).context("Error in the fuzz loop"));
+                break;
             }
         };
 
-        executor.drain_otel_promotions(&mut fuzzer, &mut state, &mut mgr)?;
+        if let Err(err) = executor.drain_otel_promotions(&mut fuzzer, &mut state, &mut mgr) {
+            fuzz_error =
+                Some(anyhow::Error::new(err).context("Error processing coverage feedback"));
+            break;
+        }
 
         // send update of execution data to the monitor
         let executions = *state.executions();
@@ -179,7 +180,7 @@ pub fn fuzz() -> Result<()> {
             &mut state,
             EventWithStats::new(Event::Heartbeat, ExecStats::new(current_time(), executions)),
         ) {
-            error!("Err: failed to fire event{e:?}")
+            error!(error = ?e, "Failed to publish campaign heartbeat")
         }
     }
 
@@ -188,7 +189,6 @@ pub fn fuzz() -> Result<()> {
         fuzzing_counts,
         executor.execution_counts(),
     );
-    log_campaign_summary(&minimization, &fuzzing);
 
     // Coverage reporting
     if matches!(
@@ -202,6 +202,30 @@ pub fn fuzz() -> Result<()> {
     executor.generate_coverage_report_if_path(report_path.as_deref());
     executor.generate_wfc_report_if_requested(&state, report_path.as_deref());
 
+    let stop_reason = if fuzz_error.is_some() {
+        CampaignStopReason::FuzzerError
+    } else {
+        executor
+            .stop_reason()
+            .unwrap_or(CampaignStopReason::Unknown)
+    };
+    tracing::info!(reason = stop_reason.as_str(), "Fuzzing campaign stopped");
+    write_campaign_report(
+        &mut std::io::stdout().lock(),
+        config.output_format,
+        &minimization,
+        &fuzzing,
+        executor.findings_observed(),
+        stop_reason,
+    )
+    .context("Failed to write campaign report")?;
+
+    if let Some(err) = fuzz_error {
+        return Err(err);
+    }
+    if stop_reason == CampaignStopReason::TransportError {
+        anyhow::bail!("Campaign stopped after a transport error");
+    }
     Ok(())
 }
 

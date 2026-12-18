@@ -182,7 +182,7 @@ pub fn normalize_parameters<'a>(
         .filter_map(|param| {
             let normalization_attempt = normalize_parameter(path, &param);
             if normalization_attempt.is_err() {
-                log::error!("Cannot normalize parameter {param:?}: {normalization_attempt:?}")
+                tracing::error!(parameter = ?param, error = ?normalization_attempt, "Failed to normalize parameter")
             }
             normalization_attempt.ok()
         })

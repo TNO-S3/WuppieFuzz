@@ -13,7 +13,9 @@ use libafl::{
 use libafl_bolts::simd::MaxReducer;
 
 use crate::{
-    executor::SequenceExecutor, input::OpenApiInput, monitors::CoverageMonitor,
+    executor::SequenceExecutor,
+    input::OpenApiInput,
+    monitors::{CoverageMonitor, MonitorEvent},
     state::OpenApiFuzzerState,
 };
 
@@ -29,7 +31,7 @@ pub type ExecutorType<'a> = SequenceExecutor<ObserversTupleType<'a>>;
 
 pub type EventManagerType = SimpleEventManager<
     OpenApiInput,
-    CoverageMonitor<Box<dyn FnMut(String)>>,
+    CoverageMonitor<Box<dyn FnMut(MonitorEvent)>>,
     OpenApiFuzzerState<OpenApiInput>,
 >;
 

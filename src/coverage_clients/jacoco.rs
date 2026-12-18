@@ -13,7 +13,7 @@ use std::{
 extern crate num;
 
 use libafl::Error;
-use log::trace;
+use tracing::trace;
 
 use crate::{
     configuration::{Configuration, CoverageConfiguration},
@@ -240,7 +240,7 @@ impl<'a> JacocoCoverageClient<'a> {
     }
 
     fn read_header(&mut self) -> Result<(), Error> {
-        log::debug!("Reading header");
+        tracing::debug!("Reading header");
         let response_header = read_char(&mut self.stream)?;
         if JACOCO_HEADER != response_header {
             return Err(Error::unknown(format!(
@@ -253,7 +253,7 @@ impl<'a> JacocoCoverageClient<'a> {
                 "Invalid format version: {format_version:?}",
             )));
         }
-        log::debug!("Jacoco TCP server verified");
+        tracing::debug!("Jacoco TCP server verified");
         Ok(())
     }
 
@@ -292,7 +292,7 @@ impl<'a> JacocoCoverageClient<'a> {
                 if self.first_unused_idx > MAP_SIZE {
                     return Err(libafl::Error::unknown("The map size is not large enough to hold all the probes from the coverage stream. The current size is ".to_string()));
                 }
-                log::debug!(
+                tracing::debug!(
                     "New file found with name {} containing {} probes",
                     segment.name,
                     segment.probe_bytes.len()

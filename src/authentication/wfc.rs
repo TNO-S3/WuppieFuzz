@@ -207,7 +207,7 @@ pub struct PayloadUsernamePassword {
 
 impl WfcAuth {
     /// Check `schemaVersion` against [`SUPPORTED_VERSION`] and emit a warning
-    /// via [`log::warn`] if the file declares a newer version or an unparseable
+    /// via [`tracing::warn`] if the file declares a newer version or an unparseable
     /// version string. Parsing continues regardless.
     fn check_schema_version(&self) {
         match &self.schema_version {
@@ -216,10 +216,9 @@ impl WfcAuth {
                 // Strip a leading 'v' so both "0.2.0" and "v0.2.0" are accepted
                 match Version::parse(raw.trim_start_matches('v')) {
                     Err(_) => {
-                        log::warn!(
-                            "WFC authentication file specifies an unrecognized \
-                             schemaVersion '{raw}'. Expected a semver string \
-                             (e.g. '0.2.0'). Attempting to parse anyway."
+                        tracing::warn!(
+                            schema_version = raw,
+                            "Unrecognized WFC authentication schema version; attempting to parse"
                         );
                     }
                     Ok(file_version) => {
@@ -228,11 +227,10 @@ impl WfcAuth {
                             || (file_version.major == SUPPORTED_VERSION.major
                                 && file_version.minor > SUPPORTED_VERSION.minor)
                         {
-                            log::warn!(
-                                "WFC authentication file specifies schemaVersion '{raw}', \
-                                 which is newer than the supported version {SUPPORTED_VERSION}. \
-                                 Some fields may not be handled correctly. \
-                                 Attempting to parse anyway."
+                            tracing::warn!(
+                                schema_version = raw,
+                                supported_version = %SUPPORTED_VERSION,
+                                "WFC authentication schema version is newer than supported; some fields may be ignored"
                             );
                         }
                     }

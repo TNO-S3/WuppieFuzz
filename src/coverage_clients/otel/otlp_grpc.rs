@@ -74,7 +74,9 @@ impl TraceService for OtlpGrpcService {
                 }))
             }
             Err(TrySendError::Full(_)) => {
-                log::warn!("OTel arbiter queue is saturated; rejecting OTLP/gRPC export for retry");
+                tracing::warn!(
+                    "OTel arbiter queue is saturated; rejecting OTLP/gRPC export for retry"
+                );
                 record_engine_backpressure(&self.metrics);
                 update_queue_depth(&self.span_tx, &self.metrics);
                 update_rejected_metric(&self.metrics);
@@ -83,7 +85,7 @@ impl TraceService for OtlpGrpcService {
                 ))
             }
             Err(TrySendError::Closed(_)) => {
-                log::warn!(
+                tracing::warn!(
                     "OTLP/gRPC receiver could not hand spans to the arbiter; delayed OTel guidance is unavailable"
                 );
                 update_rejected_metric(&self.metrics);

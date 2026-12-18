@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WuppieFuzz authentication verification summary, version 1",
+  "type": "object",
+  "required": ["version", "status", "checked", "authentication_mode", "failure", "requests", "sensitive"],
+  "properties": {
+    "version": { "const": 1 },
+    "status": { "enum": ["success", "failed"] },
+    "checked": { "type": "integer", "minimum": 0 },
+    "authentication_mode": { "enum": ["none", "raw", "basic", "bearer", "cookie", "oauth"] },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "method", "endpoint", "outcome", "http_status"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "method": { "const": "GET" },
+          "endpoint": { "type": "string" },
+          "outcome": { "enum": ["completed", "unauthorized", "send_failed", "build_failed"] },
+          "http_status": { "type": ["integer", "null"], "minimum": 100, "maximum": 999 }
+        },
+        "if": { "properties": { "outcome": { "enum": ["send_failed", "build_failed"] } } },
+        "then": { "properties": { "http_status": { "type": "null" } } },
+        "else": { "properties": { "http_status": { "type": "integer" } } },
+        "additionalProperties": false
+      }
+    },
+    "failure": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["kind", "http_status"],
+          "properties": {
+            "kind": { "enum": ["unauthorized", "send_failed", "build_failed"] },
+            "http_status": { "type": ["integer", "null"], "minimum": 100, "maximum": 999 }
+          },
+          "if": { "properties": { "kind": { "const": "unauthorized" } } },
+          "then": { "properties": { "http_status": { "const": 401 } } },
+          "else": { "properties": { "http_status": { "type": "null" } } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sensitive": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["credentials", "exchanges", "failure_details"],
+          "properties": {
+            "credentials": { "type": "string" },
+            "failure_details": { "type": ["string", "null"] },
+            "exchanges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["method", "url", "request_headers", "cookies", "status", "response_headers", "body"],
+                "properties": {
+                  "method": { "type": "string" },
+                  "url": { "type": "string" },
+                  "request_headers": { "type": "array", "items": { "$ref": "#/$defs/header" } },
+                  "cookies": { "type": "string" },
+                  "status": { "type": "integer", "minimum": 100, "maximum": 999 },
+                  "response_headers": { "type": "array", "items": { "$ref": "#/$defs/header" } },
+                  "body": { "type": "string" }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "header": {
+      "type": "object",
+      "required": ["name", "value"],
+      "properties": { "name": { "type": "string" }, "value": { "type": "string" } },
+      "additionalProperties": false
+    }
+  },
+  "if": { "properties": { "status": { "const": "success" } } },
+  "then": { "properties": { "failure": { "type": "null" } } },
+  "else": { "properties": { "failure": { "type": "object" } } },
+  "additionalProperties": false
+}

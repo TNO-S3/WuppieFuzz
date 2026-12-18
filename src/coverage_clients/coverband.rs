@@ -67,10 +67,10 @@ impl CoverbandCoverageClient {
                 if self.first_unused_idx > MAP_SIZE {
                     return Err(libafl::Error::unknown("The map size is not large enough to hold all the probes from the coverage stream. The current size is ".to_string()));
                 }
-                log::info!(
-                    "New file found with name {} containing {} probes",
-                    entry.key(),
-                    length
+                tracing::debug!(
+                    file = entry.key(),
+                    probes = length,
+                    "Discovered coverage file"
                 );
                 Ok(*entry.insert(stored_index))
             }
@@ -110,7 +110,7 @@ impl CoverageClient for CoverbandCoverageClient {
             .and_then(Response::json)
         {
             Ok(cov_bytes) => self.process_coverage_bytes(cov_bytes),
-            Err(err) => log::error!("{err}"),
+            Err(err) => tracing::error!(error = %err, "Failed to fetch Coverband coverage"),
         }
     }
 

@@ -246,8 +246,8 @@ where
     headers
 }
 
-pub fn verify_authentication(api: Spec, verbose: u8) -> Result<()> {
-    verify_auth::verify_auth(api, verbose)
+pub fn verify_authentication(api: Spec, verbose: u8, include_sensitive: bool) -> Result<()> {
+    verify_auth::verify_auth(api, verbose, include_sensitive)
 }
 
 /// Initializes the authentication module and cookie store and builds a Reqwest HTTP client

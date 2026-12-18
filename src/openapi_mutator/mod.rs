@@ -315,7 +315,7 @@ fn mutate_parameter_contents<S: HasRand>(
         ParameterContents::Object(obj_properties) => {
             random_element = match state.rand_mut().choose(obj_properties.values_mut()) {
                 None => {
-                    log::info!(
+                    tracing::info!(
                         "Tried to mutate empty object; skipping. If this happens a lot WuppieFuzz may need improvement on this."
                     );
                     return Ok(MutationResult::Skipped);

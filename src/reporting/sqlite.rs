@@ -6,8 +6,8 @@ use std::{
 
 use anyhow::Context;
 use chrono::SecondsFormat;
-use log::info;
 use rusqlite::{Connection, named_params};
+use tracing::info;
 
 use crate::{
     configuration::Configuration,

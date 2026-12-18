@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WuppieFuzz campaign summary, version 1",
+  "type": "object",
+  "required": ["version", "stop_reason", "findings_observed", "reproducer_directory", "corpus_minimization", "fuzzing", "total"],
+  "properties": {
+    "version": { "const": 1 },
+    "stop_reason": { "enum": ["timeout", "interrupted", "transport_error", "fuzzer_error", "unknown"] },
+    "findings_observed": { "type": "integer", "minimum": 0 },
+    "reproducer_directory": { "type": "string" },
+    "corpus_minimization": { "$ref": "#/$defs/phase" },
+    "fuzzing": { "$ref": "#/$defs/phase" },
+    "total": { "$ref": "#/$defs/phase" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "phase": {
+      "type": "object",
+      "required": ["duration_seconds", "sequences", "requests"],
+      "properties": {
+        "duration_seconds": { "type": "number", "minimum": 0 },
+        "sequences": { "type": "integer", "minimum": 0 },
+        "requests": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

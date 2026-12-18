@@ -79,6 +79,27 @@ pub(crate) struct ExecutionCounts {
     pub(crate) requests: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CampaignStopReason {
+    Timeout,
+    Interrupted,
+    TransportError,
+    FuzzerError,
+    Unknown,
+}
+
+impl CampaignStopReason {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Timeout => "timeout",
+            Self::Interrupted => "interrupted",
+            Self::TransportError => "transport_error",
+            Self::FuzzerError => "fuzzer_error",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 #[derive(Default)]
 struct KnownCorpusInputs {
     seen_hashes: HashSet<u64>,
@@ -132,6 +153,8 @@ where
     manual_interrupt: Arc<AtomicBool>,
     maybe_timeout_secs: Option<Duration>,
     starting_time: Option<Instant>,
+    stop_reason: Option<CampaignStopReason>,
+    findings_observed: u64,
     // Logging stats
     inputs_tested: usize,
     performed_requests: u64,
@@ -154,9 +177,10 @@ pub(crate) fn process_response(
     parameter_feedback: &mut ParameterFeedback,
 ) -> Option<ValidationError> {
     if response.status() == 429 {
-        log::warn!("HTTP status 429 'Too Many Requests' encountered!");
-        log::warn!("Rate limiting is likely active on the program under test.");
-        log::warn!("This hinders fuzz testing. Consider disabling it.");
+        tracing::warn!(
+            status = 429,
+            "Target is rate limiting requests; consider disabling rate limiting during fuzzing"
+        );
     }
     let mut maybe_validation_error = None;
     if response.status().is_server_error() {
@@ -164,9 +188,8 @@ pub(crate) fn process_response(
         // crashes, regardless of `crash_criteria`.
         match validate_response(api, request, response) {
             Err(validation_err) => {
-                log::debug!(
-                    "OpenAPI-input resulted in server error response, ignoring rest of request chain."
-                );
+                tracing::debug!(status = response.status().as_u16(), error = %validation_err,
+                    "Response matched a finding criterion; stopping sequence");
                 *exit_kind = ExitKind::Crash;
                 maybe_validation_error = Some(validation_err);
             }
@@ -177,8 +200,9 @@ pub(crate) fn process_response(
                     got: response.status(),
                 };
                 if crash_criteria.contains(&err.discriminant()) {
-                    log::debug!(
-                        "OpenAPI-input resulted in server error response, ignoring rest of request chain."
+                    tracing::debug!(
+                        status = response.status().as_u16(),
+                        "Response matched a finding criterion; stopping sequence"
                     );
                     *exit_kind = ExitKind::Crash;
                     maybe_validation_error = Some(err);
@@ -188,17 +212,15 @@ pub(crate) fn process_response(
     } else if let Err(validation_err) = validate_response(api, request, response)
         && crash_criteria.contains(&validation_err.discriminant())
     {
-        log::debug!(
-            "OpenAPI-input resulted in validation error: {validation_err}, ignoring rest of request chain."
-        );
+        tracing::debug!(error = %validation_err,
+            "Response matched a validation finding criterion; stopping sequence");
         *exit_kind = ExitKind::Crash;
         maybe_validation_error = Some(validation_err);
     } else if let Some(injection_err) = detect_injection_signatures(request, response)
         && crash_criteria.contains(&injection_err.discriminant())
     {
-        log::debug!(
-            "OpenAPI-input resulted in a possible injection signature: {injection_err}, ignoring rest of request chain."
-        );
+        tracing::debug!(error = %injection_err,
+            "Response matched an injection finding criterion; stopping sequence");
         *exit_kind = ExitKind::Crash;
         maybe_validation_error = Some(injection_err);
     }
@@ -241,6 +263,8 @@ where
             manual_interrupt: setup_interrupt()?,
             maybe_timeout_secs: config.timeout.map(|t| Duration::from_secs(t.get())),
             starting_time: None,
+            stop_reason: None,
+            findings_observed: 0,
             inputs_tested: 0,
             performed_requests: 0,
             last_window_time: Instant::now(),
@@ -330,19 +354,18 @@ where
         }
 
         let mut parameter_feedback = ParameterFeedback::new(inputs.0.len());
-        log::debug!("Sending {} requests", inputs.0.len());
+        tracing::debug!(request_count = inputs.0.len(), "Executing request sequence");
         'chain: for (request_index, request) in inputs.0.iter().enumerate() {
             let mut request = request.clone();
-            log::trace!("OpenAPI request:\n{request:#?}");
+            tracing::trace!(request = ?request, "Prepared OpenAPI request");
             let resolve_start = Instant::now();
             if let Err(error) = request.resolve_parameter_references(&parameter_feedback) {
                 Self::add_timing(
                     &mut self.sequence_timing_stats.resolve_backreference_us,
                     resolve_start,
                 );
-                log::debug!(
-                    "Cannot instantiate request: missing value for backreferenced parameter: {error}. Maybe the earlier request crashed?"
-                );
+                tracing::debug!(error = %error,
+                    "Cannot resolve request parameter from an earlier response; stopping sequence");
                 stop_reason = SequenceStopReason::MissingBackreference;
                 break 'chain;
             };
@@ -364,7 +387,7 @@ where
                         &mut self.sequence_timing_stats.build_request_us,
                         build_request_start,
                     );
-                    log::error!("Error building request: {err}");
+                    tracing::error!(error = %err, "Failed to build request");
                     continue;
                 }
                 Ok(r) => {
@@ -389,7 +412,7 @@ where
                     );
                     // We don't expect errors to occur in the reqwest builder. If one occurs,
                     // it's not the target's fault, so we don't set ExitKind::Crash or Timeout.
-                    log::error!("Error building request: {err}");
+                    tracing::error!(error = %err, "Failed to build request");
                     stop_reason = SequenceStopReason::RequestBuildError;
                     break;
                 }
@@ -428,7 +451,7 @@ where
                         &mut self.sequence_timing_stats.report_response_us,
                         report_response_start,
                     );
-                    log::trace!("Got response {}", response.status());
+                    tracing::trace!(status = response.status().as_u16(), "Received response");
                     let process_response_start = Instant::now();
                     let validation_error = process_response(
                         request_index,
@@ -460,6 +483,7 @@ where
                         endpoint_cover_start,
                     );
                     if exit_kind == ExitKind::Crash {
+                        self.findings_observed += 1;
                         // Link the crashing request to its on-disk reproducer, so the
                         // SQLite report can point every crashing input/sequence at a
                         // real, replayable file (not just the distinct faults surfaced
@@ -483,34 +507,22 @@ where
                         &mut self.sequence_timing_stats.report_response_us,
                         report_response_start,
                     );
-                    // We set exit_kind to timeout even if some other transport error occurs as that is the most fitting one within LibAFL
-                    exit_kind = ExitKind::Timeout;
                     stop_reason = SequenceStopReason::TransportError;
                     if transport_error.is_timeout() {
-                        log::error!(
-                            "Time-out occurred during communication with the API under test: {transport_error}"
-                        );
+                        exit_kind = ExitKind::Timeout;
+                        self.findings_observed += 1;
+                        tracing::error!(error = %transport_error, "Request to target timed out");
                         break;
                     } else if transport_error.is_connect() {
-                        log::error!(
-                            "Connection error occurred during communication with the API under test: {transport_error}"
-                        );
+                        tracing::error!(error = %transport_error, "Failed to connect to target");
                     } else if transport_error.is_decode() {
-                        log::error!(
-                            "Failed to decode response during communication with the API under test: {transport_error}"
-                        );
+                        tracing::error!(error = %transport_error, "Failed to decode target response");
                     } else {
-                        log::error!(
-                            "Unknown transport error occurred during communication with the API under test: {transport_error}"
-                        );
+                        tracing::error!(error = %transport_error, "Request to target failed");
                     }
-                    log::info!(
-                        "Requesting shutdown after transport error, is the API (still) running?"
-                    );
-                    log::debug!(
-                        "Transport error:\n{}",
-                        format_args!("{:#?}", transport_error)
-                    );
+                    tracing::info!("Stopping campaign after transport error");
+                    tracing::debug!(error = ?transport_error, "Transport error details");
+                    self.stop_reason = Some(CampaignStopReason::TransportError);
                     state.request_stop();
                     break;
                 }
@@ -619,6 +631,14 @@ where
             );
 
             let (seq_per_sec, req_per_sec) = self.current_window_rates();
+            tracing::info!(
+                sequences = self.inputs_tested,
+                responses = self.performed_requests,
+                finding_observations = self.findings_observed,
+                sequences_per_second = seq_per_sec,
+                responses_per_second = req_per_sec,
+                "Campaign progress"
+            );
             self.write_stats_snapshot(state, seq_per_sec, req_per_sec);
             self.last_window_time = current_instant;
             self.last_window_seqs = self.inputs_tested;
@@ -633,13 +653,19 @@ where
         );
 
         // If we interrupt using ctrl+c or the timeout is over, request stop!
-        if self.manual_interrupt.load(Ordering::Relaxed)
-            || (self.starting_time.is_some()
-                && self
-                    .maybe_timeout_secs
-                    .map(|timeout| Instant::now() - self.starting_time.unwrap() > timeout)
-                    .unwrap_or(false))
-        {
+        let interrupted = self.manual_interrupt.load(Ordering::Relaxed);
+        let timed_out = self.starting_time.is_some_and(|start| {
+            self.maybe_timeout_secs
+                .is_some_and(|timeout| start.elapsed() > timeout)
+        });
+        if interrupted || timed_out {
+            if self.stop_reason.is_none() {
+                self.stop_reason = Some(if interrupted {
+                    CampaignStopReason::Interrupted
+                } else {
+                    CampaignStopReason::Timeout
+                });
+            }
             if let Err(e) = event_manager.fire(
                 state,
                 EventWithStats::new(
@@ -647,7 +673,7 @@ where
                     ExecStats::new(current_time(), *state.executions()),
                 ),
             ) {
-                log::error!("Err: failed to fire event{e:?}");
+                tracing::error!(error = ?e, "Failed to publish campaign stop event");
             }
             state.request_stop();
         }
@@ -750,6 +776,14 @@ where
         }
     }
 
+    pub(crate) fn stop_reason(&self) -> Option<CampaignStopReason> {
+        self.stop_reason
+    }
+
+    pub(crate) fn findings_observed(&self) -> u64 {
+        self.findings_observed
+    }
+
     /// Generates a WFC-compliant `report.json` summarizing the fuzzing campaign,
     /// alongside the HTML/coverage report, if `--report` was requested
     /// (`report_path.is_some()`).
@@ -788,7 +822,7 @@ where
             report_path,
             state.solutions().count(),
         ) {
-            log::error!("Failed to write WFC report: {err}");
+            tracing::error!(error = %err, "Failed to write WFC report");
         }
     }
 }
@@ -826,10 +860,10 @@ fn setup_interrupt() -> Result<Arc<AtomicBool>, anyhow::Error> {
         ctrlc::set_handler(move || {
             let second_time_pressed = manual_interrupt.swap(true, Ordering::Relaxed);
             if second_time_pressed {
-                log::info!("[User input] Ctrl + c pressed, again - exiting forcefully!");
+                tracing::info!("Second interrupt received; exiting immediately");
                 std::process::exit(0);
             } else {
-                log::info!("[User input] Ctrl + c pressed, starting graceful shutdown.");
+                tracing::info!("Interrupt received; stopping campaign");
             }
         })?;
     }
@@ -892,7 +926,7 @@ fn update_stats<EM>(
             ExecStats::new(current_time(), *state.executions()),
         ),
     ) {
-        log::error!("Err: failed to fire event {name}: {e:?}")
+        tracing::error!(event = name, error = ?e, "Failed to publish statistics event")
     }
 }
 

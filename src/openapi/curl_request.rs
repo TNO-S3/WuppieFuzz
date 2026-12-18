@@ -30,14 +30,22 @@ impl std::fmt::Display for CurlRequest<'_> {
             writeln!(fmt, "base64 --decode | \\")?;
         }
 
-        write!(fmt, "curl {}", self.0.url())?;
+        write!(fmt, "curl {}", shell_quote(self.0.url().as_str()))?;
         write!(fmt, " \\\n    --request {}", self.0.method())?;
         if let Some(token) = self.1.last_header() {
-            write!(fmt, " \\\n    --header 'Authorization: {token}'")?;
+            write!(
+                fmt,
+                " \\\n    --header {}",
+                shell_quote(&format!("Authorization: {token}"))
+            )?;
         }
         for (key, value) in self.0.headers() {
             if let Ok(text) = value.to_str() {
-                write!(fmt, " \\\n    --header '{key}: {text}'")?
+                write!(
+                    fmt,
+                    " \\\n    --header {}",
+                    shell_quote(&format!("{key}: {text}"))
+                )?
             } else {
                 write!(
                     fmt,
@@ -47,9 +55,32 @@ impl std::fmt::Display for CurlRequest<'_> {
                 )?
             }
         }
+
         if self.0.body().is_some() {
             write!(fmt, " \\\n    --data @-")?;
         }
         Ok(())
+    }
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes_url_and_header_values_for_shell() {
+        let request = reqwest::blocking::Client::new()
+            .get("http://example.test/items?x=1&y=2")
+            .header("x-example", "hello'$(command)")
+            .build()
+            .unwrap();
+        let auth = crate::authentication::Authentication::None;
+        let curl = CurlRequest(&request, &auth).to_string();
+        assert!(curl.contains("'http://example.test/items?x=1&y=2'"));
+        assert!(curl.contains("'x-example: hello'\\''$(command)'"));
     }
 }

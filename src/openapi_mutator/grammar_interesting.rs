@@ -70,7 +70,7 @@ impl GrammarInterestingMutator {
                 |pattern| match rand_regex::Regex::compile(pattern, MAX_REPEAT) {
                     Ok(regex) => Some(regex),
                     Err(err) => {
-                        log::warn!("Broken interesting grammar {pattern}, Error message: {err}");
+                        tracing::warn!(pattern, error = %err, "Failed to compile mutation grammar");
                         None
                     }
                 },

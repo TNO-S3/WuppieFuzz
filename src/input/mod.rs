@@ -652,8 +652,8 @@ impl OpenApiInput {
                     RequestParameterAccess::Body(parameter_access_elements) => {
                         match &mut self.0[idx].body {
                             Body::Empty | Body::TextPlain(_) => {
-                                log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement,
-                                but the body is Empty or TextPlain!");
+                                tracing::warn!(request_index = idx, parameter = %parameter_access,
+                                    "Cannot replace body reference in an empty or text body");
                                 continue;
                             }
                             Body::ApplicationJson(contents)
@@ -667,9 +667,9 @@ impl OpenApiInput {
                                     request_index,
                                     parameter_access,
                                 }) => {
-                                    log::warn!("Marked body parameter in response {idx} with name {parameter_access} for replacement.
-                                    The body's immediate contents are however an (unnamed) reference, pointing to a parameter
-                                    with name {parameter_access} in response {request_index}.");
+                                    tracing::warn!(request_index = idx, referenced_request_index = request_index,
+                                        parameter = %parameter_access,
+                                        "Cannot replace nested body reference to a response");
                                     continue;
                                 }
 
@@ -677,28 +677,30 @@ impl OpenApiInput {
                                     request_index,
                                     parameter_access,
                                 }) => {
-                                    log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement.
-                                    The body's immediate contents are however an (unnamed) reference, pointing to a parameter
-                                    with name {parameter_access} in request {request_index}.");
+                                    tracing::warn!(request_index = idx, referenced_request_index = request_index,
+                                        parameter = %parameter_access,
+                                        "Cannot replace nested body reference to a request");
                                     continue;
                                 }
                                 ParameterContents::Array(arr_param) => {
                                     for elem in arr_param.iter() {
                                         if let ParameterContents::OReference { .. } = elem {
-                                            log::warn!("Array contains reference, but we cannot identify this with
-                                    request_idx, name, parameter_kind triplet. Therefore we cannot resolve the reference.");
+                                            tracing::warn!(
+                                                request_index = idx,
+                                                "Cannot identify a body array reference for replacement"
+                                            );
                                         }
                                     }
                                     continue;
                                 }
                                 ParameterContents::LeafValue(_) => {
-                                    log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement,
-                                        but the body is a LeafValue: {contents}");
+                                    tracing::warn!(request_index = idx, parameter = %parameter_access,
+                                        "Cannot replace body reference in a scalar body");
                                     continue;
                                 }
                                 ParameterContents::Bytes(_) => {
-                                    log::warn!("Marked body parameter in request {idx} with name {parameter_access} for replacement,
-                                        but the body is of type Bytes: {contents}");
+                                    tracing::warn!(request_index = idx, parameter = %parameter_access,
+                                        "Cannot replace body reference in a byte body");
                                     continue;
                                 }
                             },

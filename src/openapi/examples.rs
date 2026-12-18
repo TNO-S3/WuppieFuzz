@@ -147,12 +147,12 @@ fn example_body_for_operation(api: &Spec, operation: &Operation) -> Option<Param
     }
     static WARNED_BODY: std::sync::Once = std::sync::Once::new();
     WARNED_BODY.call_once(|| {
-        log::warn!(
+        tracing::warn!(
             "Cannot create an example body for at least one operation. Using empty body \
              (further occurrences are logged at debug level)."
         )
     });
-    log::debug!("Cannot create an example body. Using empty body.");
+    tracing::debug!("Cannot create an example body. Using empty body.");
     None
 }
 
@@ -295,10 +295,10 @@ fn interesting_values_for_parameters(
                     match example_value_for_parameter(api, &parameter) {
                         Ok(value) => interesting_combinations.push(value),
                         Err(err) => {
-                            log::warn!(
-                                "Failed to create single value for parameter {}: {}",
-                                parameter.name,
-                                err
+                            tracing::warn!(
+                                parameter = parameter.name,
+                                error = %err,
+                                "Failed to generate parameter example"
                             )
                         }
                     }
@@ -408,10 +408,10 @@ fn interesting_values_for_media_type(api: &Spec, contents: &MediaType) -> Vec<Va
 
 /// Logs the schema at DEBUG level, and warns if debug logging is not enabled.
 fn log_schema_debug(schema: &ObjectSchema) {
-    if !log::log_enabled!(log::Level::Debug) {
-        log::warn!("To output the schema, run with --log-level=debug.");
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        tracing::warn!("To output the schema, run with --log-level=debug.");
     }
-    log::debug!("{schema:?}");
+    tracing::debug!("{schema:?}");
 }
 
 /// Guards recursion depth (limit 20) for `example_value_for_schema` and
@@ -495,7 +495,7 @@ fn example_value_for_schema(api: &Spec, schema: &Schema, recursion_depth: usize)
             if let Some(first) = parts.into_iter().next() {
                 return Some(first);
             }
-            log::debug!("allOf with multiple schemas yielded no example");
+            tracing::debug!("allOf with multiple schemas yielded no example");
             log_schema_debug(&schema);
             return None;
         }
@@ -507,7 +507,7 @@ fn example_value_for_schema(api: &Spec, schema: &Schema, recursion_depth: usize)
         .find_map(|schema| example_value_for_schema(api, schema, recursion_depth + 1));
     if one_of_example.is_some() {
         if schema.one_of.len() > 1 {
-            log::warn!(
+            tracing::warn!(
                 "Schema has more than one entry in one_of - an example is generated but exclusiveness is not guaranteed."
             )
         }
@@ -645,7 +645,9 @@ fn interesting_values_for_schema(
         result.extend(all_combinations);
 
         if schema.one_of.len() > 1 {
-            log::warn!("Schema has more than one_of schema: conflicting examples may be generated.")
+            tracing::warn!(
+                "Schema has more than one_of schema: conflicting examples may be generated."
+            )
         }
 
         result.extend(
@@ -1087,14 +1089,9 @@ fn interesting_values_for_string_type(
                 }
                 static WARNED_NO_MATCH: std::sync::Once = std::sync::Once::new();
                 WARNED_NO_MATCH.call_once(|| {
-                    log::warn!(
-                        "Could not generate an example string that matches the regex {pattern} \
-                         (further occurrences are logged at debug level)."
-                    )
+                    tracing::warn!(pattern, "Could not generate a regex example; further occurrences are logged at debug level")
                 });
-                log::debug!(
-                    "Could not generate an example string that matches the regex {pattern}"
-                );
+                tracing::debug!(pattern, "Could not generate a regex example");
             }
             Err(err) => {
                 // Repair the common mistake of an unescaped hyphen after a class escape: [\w-/]
@@ -1113,12 +1110,9 @@ fn interesting_values_for_string_type(
                 }
                 static WARNED_BROKEN: std::sync::Once = std::sync::Once::new();
                 WARNED_BROKEN.call_once(|| {
-                    log::warn!(
-                        "Broken regex pattern {pattern}, Error message: {err} \
-                         (further occurrences are logged at debug level)."
-                    )
+                    tracing::warn!(pattern, error = %err, "Invalid regex; further occurrences are logged at debug level")
                 });
-                log::debug!("Broken regex pattern {pattern}, Error message: {err}");
+                tracing::debug!(pattern, error = %err, "Invalid regex");
             }
         }
     }
@@ -1165,7 +1159,9 @@ fn interesting_values_for_number_type(
                 }
                 constrained
             } else {
-                log::warn!("Base, Min or Max could not be converted to 128-bits signed integer.");
+                tracing::warn!(
+                    "Base, Min or Max could not be converted to 128-bits signed integer."
+                );
                 vec![]
             }
         }
@@ -1196,7 +1192,7 @@ fn interesting_values_for_number_type(
                 }
                 constrained
             } else {
-                log::warn!("Base or Min could not be converted to 128-bits signed integer.");
+                tracing::warn!("Base or Min could not be converted to 128-bits signed integer.");
                 vec![]
             }
         }
@@ -1221,7 +1217,7 @@ fn interesting_values_for_number_type(
                 }
                 constrained
             } else {
-                log::warn!("Base or Max could not be converted to 128-bits signed integer.");
+                tracing::warn!("Base or Max could not be converted to 128-bits signed integer.");
                 vec![]
             }
         }
@@ -1235,7 +1231,7 @@ fn interesting_values_for_number_type(
                 }
                 constrained
             } else {
-                log::warn!("Max could not be converted to 128-bits signed integer.");
+                tracing::warn!("Max could not be converted to 128-bits signed integer.");
                 vec![]
             }
         }
@@ -1310,7 +1306,9 @@ pub fn all_interesting_inputs_for_operations<'a>(
         ));
     }
     if concrete_requests.is_empty() {
-        log::warn!("Trying to create OpenApiInputs from QualifiedOperations gave empty result.");
+        tracing::warn!(
+            "Trying to create OpenApiInputs from QualifiedOperations gave empty result."
+        );
         return Ok(vec![]);
     }
     // Now calculate combinations of requests:
