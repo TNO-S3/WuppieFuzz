@@ -445,8 +445,8 @@ fn strip_placeholder_copyright_lines(text: &str) -> String {
         .join("\n")
 }
 
-/// Ensures the main thread gets an ~8 MiB stack (matching Linux/macOS defaults),
-/// instead of the OS default (1 MiB on Windows). Deep OpenAPI schema resolution
+/// Ensures the main thread gets an ~8 MiB stack instead of the OS default
+/// (1 MiB on Windows). Deep OpenAPI schema resolution
 /// (recursive/circular `$ref`s) and other recursive code paths can otherwise
 /// overflow the stack on Windows even though they're fine on Unix targets.
 ///
@@ -460,6 +460,11 @@ fn set_main_thread_stack_size() {
     const STACK_SIZE_BYTES: u32 = 8 * 1024 * 1024; // 8 MiB
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "macos" {
+        // Darwin rejects -stack_size when linking libraries, including proc macros.
+        println!("cargo:rustc-link-arg-bins=-Wl,-stack_size,0x800000");
+        return;
+    }
     if target_os != "windows" {
         return;
     }
