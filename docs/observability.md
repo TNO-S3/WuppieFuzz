@@ -25,7 +25,6 @@ level. JSON summaries are single JSON objects, including on failures reached
 after a command has started reporting. Setup failures, forced termination, and
 some artifact write failures can prevent a summary; exit status and stderr
 remain important. `version`, when present, identifies the report format
-version, except in the `version` command's output where it is the application
 version. Findings are target observations, not automatically WuppieFuzz errors.
 
 `fuzz` reports counts of finding observations, not unique defects or saved
@@ -46,9 +45,9 @@ command output can contain credentials and request data; handle them accordingly
 The JSON field is still named `sensitive` for compatibility, but its contents
 are always included.
 
-`version` supports JSON output. `license` and `sbom` do not accept output or
-log format options and do not initialize logging. `license` includes the
-project license and third-party notices; `sbom` lists components and licenses.
+`version`, `license`, and `sbom` do not accept output or logging options and do
+not initialize logging. `license` includes the project license and third-party
+notices; `sbom` lists components and licenses.
 
 ## Writing events
 
@@ -91,7 +90,6 @@ They describe WuppieFuzz-owned formats:
 | `reproduce` summary | [`reproduce-report.schema.json`](../schemas/reproduce-report.schema.json) |
 | `dedup` summary | [`dedup-report.schema.json`](../schemas/dedup-report.schema.json) |
 | `output-corpus` summary | [`output-corpus-report.schema.json`](../schemas/output-corpus-report.schema.json) |
-| `version` output | [`version-report.schema.json`](../schemas/version-report.schema.json) |
 | `dedup` artifact `clusters.json` | [`clusters.schema.json`](../schemas/clusters.schema.json) |
 
 `clusters.json` predates versioned summaries and has no version field.

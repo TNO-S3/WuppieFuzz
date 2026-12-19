@@ -79,10 +79,7 @@ impl Cli {
 #[derive(Subcommand)]
 pub enum Commands {
     /// Print the version and exit
-    Version {
-        #[command(flatten)]
-        formats: FormatOptions,
-    },
+    Version,
     /// Print the licences
     License,
     /// Print the software bill of materials
@@ -401,13 +398,12 @@ pub enum Commands {
 impl Commands {
     fn format_options(&self) -> Option<&FormatOptions> {
         match self {
-            Commands::Version { formats }
-            | Commands::VerifyAuth { formats, .. }
+            Commands::VerifyAuth { formats, .. }
             | Commands::Reproduce { formats, .. }
             | Commands::Dedup { formats, .. }
             | Commands::OutputCorpus { formats, .. }
             | Commands::Fuzz { formats, .. } => Some(formats),
-            Commands::License | Commands::Sbom => None,
+            Commands::Version | Commands::License | Commands::Sbom => None,
         }
     }
 

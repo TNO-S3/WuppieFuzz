@@ -709,29 +709,25 @@ fn response_bodies_can_be_requested_in_full() {
 }
 
 #[test]
-fn version_json_matches_schema_and_unsupported_formats_are_rejected() {
+fn informational_commands_reject_output_and_logging_flags() {
     let directory = workspace();
-    let output = run(&directory, &["version", "--output-format", "json"]);
-    let value = report(
-        &output,
-        include_str!("../schemas/version-report.schema.json"),
-        true,
-    );
-    assert!(!value["version"].as_str().unwrap().is_empty());
-    let output = run(&directory, &["--output-format", "json", "version"]);
-    report(
-        &output,
-        include_str!("../schemas/version-report.schema.json"),
-        true,
-    );
-    for command in ["license", "sbom"] {
+    let output = run(&directory, &["version"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert!(String::from_utf8_lossy(&output.stdout).starts_with("WuppieFuzz version: "));
+
+    for command in ["version", "license", "sbom"] {
         let help = run(&directory, &[command, "--help"]);
         assert!(help.status.success());
         let help = String::from_utf8_lossy(&help.stdout);
         assert!(!help.contains("--output-format"));
         assert!(!help.contains("--log-format"));
-        for flag in ["--output-format", "--log-format"] {
-            let value = "json";
+        assert!(!help.contains("--log-level"));
+        for (flag, value) in [
+            ("--output-format", "json"),
+            ("--log-format", "json"),
+            ("--log-level", "info"),
+        ] {
             let output = run(&directory, &[command, flag, value]);
             assert!(!output.status.success());
             assert!(output.stdout.is_empty());

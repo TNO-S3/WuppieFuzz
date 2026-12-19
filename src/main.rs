@@ -31,7 +31,7 @@ extern crate lazy_static;
 
 use anyhow::Result;
 use clap::Parser;
-use configuration::{Commands, LogFormat, OutputFormat};
+use configuration::{Commands, LogFormat};
 #[allow(unused_imports)]
 use libafl::Fuzzer; // This may be marked unused, but will make the compiler give you crucial error messages
 use oas3::spec::Server;
@@ -69,13 +69,8 @@ use crate::{
 pub fn main() -> Result<()> {
     let cli = configuration::Cli::parse();
     match &cli.command {
-        Commands::Version { .. } => {
-            let version = wuppie_version::get_wuppie_version();
-            reporting::output::write_report(
-                cli.output_format().unwrap_or(OutputFormat::HumanReadable),
-                &format!("WuppieFuzz version: {version}"),
-                &serde_json::json!({ "version": version }),
-            )
+        Commands::Version if cli.output_format.is_some() => {
+            bail!("The version command does not support output formatting")
         }
         Commands::License if cli.output_format.is_some() => {
             bail!("The license command does not support output formatting")
@@ -83,12 +78,16 @@ pub fn main() -> Result<()> {
         Commands::Sbom if cli.output_format.is_some() => {
             bail!("The sbom command does not support output formatting")
         }
+        Commands::Version if cli.log_format.is_some() => {
+            bail!("The version command does not support log formatting")
+        }
         Commands::License if cli.log_format.is_some() => {
             bail!("The license command does not support log formatting")
         }
         Commands::Sbom if cli.log_format.is_some() => {
             bail!("The sbom command does not support log formatting")
         }
+        Commands::Version => Ok(wuppie_version::print_version()),
         Commands::License => Ok(wuppie_version::print_license()),
         Commands::Sbom => Ok(wuppie_version::print_sbom()),
         Commands::VerifyAuth { verbose, .. } => {

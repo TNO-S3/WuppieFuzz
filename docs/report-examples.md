@@ -243,15 +243,7 @@ WuppieFuzz version: 1.8.1-528c5190bbfd8f64a6173007e93553a0a9ebf965
 
 ```
 
-JSON:
-
-```json
-{
-  "version": "1.8.1-528c5190bbfd8f64a6173007e93553a0a9ebf965\n"
-}
-```
-
-The version string in this capture includes a trailing newline.
+The command does not accept output or logging options.
 
 ## `license`
 
