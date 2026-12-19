@@ -61,7 +61,7 @@ pub fn initial_corpus_from_api(api: &Spec) -> Vec<OpenApiInput> {
                     &idxs,
                 )
                 .inspect_err(|err| {
-                    log::warn!("{err} - falling back to single example generation.");
+                    tracing::warn!(error = %err, "Falling back to single example generation");
                 })
                 .unwrap_or_else(|_| vec![openapi_example_input_from_ops(api, ops.into_iter())]);
                 inputs.into_iter().flat_map(move |input| {
@@ -84,10 +84,10 @@ fn ops_from_subgraph<'a>(
         Ok(nodes) => nodes,
         Err(cycle) => {
             let operation = &subgraph[cycle.node_id()];
-            log::error!(
-                "While building initial corpus from the API specification, found operation with a (self-)cycle {} {}",
-                operation.method,
-                operation.path
+            tracing::error!(
+                method = %operation.method,
+                path = %operation.path,
+                "Initial corpus operation has a dependency cycle"
             );
             return Err(cycle);
         }

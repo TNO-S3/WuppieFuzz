@@ -31,12 +31,11 @@ extern crate lazy_static;
 
 use anyhow::Result;
 use clap::Parser;
-use configuration::{Commands, OutputFormat};
-use env_logger::{Builder, Env};
+use configuration::{Commands, LogFormat};
 #[allow(unused_imports)]
 use libafl::Fuzzer; // This may be marked unused, but will make the compiler give you crucial error messages
-use log::warn;
 use oas3::spec::Server;
+use tracing::warn;
 
 mod authentication;
 mod configuration;
@@ -47,6 +46,7 @@ mod fuzzer;
 pub mod header;
 mod initial_corpus;
 mod input;
+mod logging;
 pub mod monitors;
 mod openapi;
 pub mod openapi_mutator;
@@ -69,6 +69,24 @@ use crate::{
 pub fn main() -> Result<()> {
     let cli = configuration::Cli::parse();
     match &cli.command {
+        Commands::Version if cli.output_format.is_some() => {
+            bail!("The version command does not support output formatting")
+        }
+        Commands::License if cli.output_format.is_some() => {
+            bail!("The license command does not support output formatting")
+        }
+        Commands::Sbom if cli.output_format.is_some() => {
+            bail!("The sbom command does not support output formatting")
+        }
+        Commands::Version if cli.log_format.is_some() => {
+            bail!("The version command does not support log formatting")
+        }
+        Commands::License if cli.log_format.is_some() => {
+            bail!("The license command does not support log formatting")
+        }
+        Commands::Sbom if cli.log_format.is_some() => {
+            bail!("The sbom command does not support log formatting")
+        }
         Commands::Version => Ok(wuppie_version::print_version()),
         Commands::License => Ok(wuppie_version::print_license()),
         Commands::Sbom => Ok(wuppie_version::print_sbom()),
@@ -93,17 +111,38 @@ pub fn main() -> Result<()> {
             corpus_directory,
             openapi_spec,
             report_path,
-            log_level: _,
+            ..
         } => {
             let config = &Configuration::get().map_err(anyhow::Error::msg)?;
             setup_logging(config);
-            Ok(initial_corpus::generate_corpus_to_files(
+            let count = initial_corpus::generate_corpus_to_files(
                 &*get_api_spec(openapi_spec)?,
                 corpus_directory,
                 report_path.as_deref(),
-            ))
+            )?;
+            let graph_report = report_path
+                .as_ref()
+                .map(|path| format!("\nGraph report directory: {}", path.display()))
+                .unwrap_or_default();
+            reporting::output::write_report(
+                config.output_format,
+                &format!(
+                    "Corpus generation report\nInputs generated: {count}\nCorpus directory: {}{graph_report}",
+                    corpus_directory.display(),
+                ),
+                &serde_json::json!({
+                    "version": 1,
+                    "inputs": count,
+                    "corpus_directory": corpus_directory,
+                    "report_directory": report_path,
+                }),
+            )
         }
-        Commands::Reproduce { crash_file, .. } => reproducer::reproduce(crash_file),
+        Commands::Reproduce {
+            crash_file,
+            verbose,
+            ..
+        } => reproducer::reproduce(crash_file, *verbose),
         Commands::Dedup {
             crash_directory,
             output,
@@ -116,16 +155,6 @@ pub fn main() -> Result<()> {
 
 /// Set-up logging according to the given configuration
 pub fn setup_logging(clargs: &Configuration) {
-    match clargs.output_format {
-        OutputFormat::Json => {
-            json_env_logger2::builder()
-                .filter_level(clargs.log_level)
-                .init();
-        }
-        OutputFormat::HumanReadable => {
-            Builder::from_env(Env::default())
-                .filter_level(clargs.log_level)
-                .init();
-        }
-    }
+    let format = clargs.log_format.unwrap_or(LogFormat::Human);
+    logging::init(format, clargs.log_level);
 }

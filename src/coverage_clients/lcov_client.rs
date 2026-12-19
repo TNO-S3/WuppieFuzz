@@ -219,7 +219,7 @@ impl LcovCoverageClient {
                 self.cov_map[bit_idx] = val;
             }
             cmp::Ordering::Equal => {
-                log::debug!(
+                tracing::debug!(
                     "Reached map size limit ({MAP_SIZE} bytes), remaining coverage will be ignored."
                 );
             }
@@ -265,14 +265,14 @@ impl LcovCoverageClient {
 
     /// Reads a header.
     fn read_header(&mut self) -> Result<(), Error> {
-        log::debug!("Reading header");
+        tracing::debug!("Reading header");
         let response_header = read_char(&mut self.stream)?;
         if LCOV_HEADER != response_header {
             return Err(Error::unknown(format!(
                 "Invalid header byte in LCOV stream: {response_header:?}"
             )));
         }
-        log::debug!("LCOV TCP server verified");
+        tracing::debug!("LCOV TCP server verified");
         Ok(())
     }
 
@@ -331,7 +331,7 @@ impl LcovCoverageClient {
             .status()?;
 
         // Create an HTML-report from the combined coverage
-        log::debug!("Generating html report");
+        tracing::debug!("Generating html report");
         std::process::Command::new("genhtml")
             .arg("-o")
             .arg(&lcov_html_path)
@@ -369,7 +369,7 @@ impl CoverageClient for LcovCoverageClient {
 
     fn generate_coverage_report(&self, report_path: &Path) {
         if let Err(err) = self.generate_report(report_path) {
-            log::error!("{err}");
+            tracing::error!(error = %err, "Failed to generate LCOV report");
         }
     }
 }

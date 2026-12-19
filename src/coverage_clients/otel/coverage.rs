@@ -148,8 +148,9 @@ impl OtelCoverageState {
             Entry::Occupied(entry) => (Some(*entry.get()), false),
             Entry::Vacant(entry) => {
                 if self.first_unused_span_idx >= MAP_SIZE {
-                    log::warn!(
-                        "OTel span bitmap overflow: more than {MAP_SIZE} unique span types seen; consider increasing MAP_SIZE"
+                    tracing::warn!(
+                        capacity = MAP_SIZE,
+                        "OTel span bitmap is full; consider increasing MAP_SIZE"
                     );
                     return (None, false);
                 }
@@ -168,8 +169,9 @@ impl OtelCoverageState {
             Entry::Occupied(entry) => (Some(*entry.get()), false),
             Entry::Vacant(entry) => {
                 if self.first_unused_edge_idx >= MAP_SIZE {
-                    log::warn!(
-                        "OTel edge bitmap overflow: more than {MAP_SIZE} unique span edges seen; consider increasing MAP_SIZE"
+                    tracing::warn!(
+                        capacity = MAP_SIZE,
+                        "OTel edge bitmap is full; consider increasing MAP_SIZE"
                     );
                     return (None, false);
                 }

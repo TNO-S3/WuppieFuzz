@@ -172,7 +172,7 @@ impl ParameterFeedback {
                 field.into(),
             ),
             Err(e) => {
-                log::trace!("Error parsing response: {e:?}");
+                tracing::trace!(error = ?e, "Failed to parse response");
             }
         }
         // We also record the values of any Set-Cookie headers

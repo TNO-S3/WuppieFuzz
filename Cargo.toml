@@ -56,10 +56,8 @@ cesu8 = "1.1.0"
 chrono = { version = "0.4.43", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.5.60", features = ["cargo", "derive", "env"] }
 ctrlc = "3.5.2"
-env_logger = "0.11.9"
 indexmap = { version = "2.13.1", features = ["serde"] }
 itertools = "0.15.0"
-json_env_logger2 = "0.2.1"
 lazy_static = "1.5.0"
 lcov = "0.8"
 libafl = { git = "https://github.com/AFLplusplus/LibAFL", rev = "cf02bdf4140bfd3ea5dd618434c86c591e049d6b", features = ["clap", "cmin"] }
@@ -103,6 +101,8 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic = { version = "0.14", features = ["transport", "gzip"] }
 roas = { version = "0.24.0", features = ["v2", "v3_0", "v3_1", "v3_2"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 
 # `openssl` is not used directly by our code; it's a direct dependency purely
 # to activate the `vendored` feature on the shared `openssl-sys` crate that
@@ -117,5 +117,6 @@ roas = { version = "0.24.0", features = ["v2", "v3_0", "v3_1", "v3_2"] }
 openssl = "0.10"
 
 [dev-dependencies]
+jsonschema = { version = "0.66.1", default-features = false }
 mockito = "1.7.2"
 tempfile = "3.25.0"

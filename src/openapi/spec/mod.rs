@@ -103,7 +103,7 @@ fn fix_untemplated_path_params(api: &oas3::Spec, path: &str, operation: &mut Ope
         if param.location == oas3::spec::ParameterIn::Path
             && !path.contains(&format!("{{{}}}", param.name))
         {
-            log::warn!(
+            tracing::warn!(
                 "Parameter '{}' is declared in the path, but {path} has no {{{}}} placeholder; treating it as a query parameter.",
                 param.name,
                 param.name

@@ -135,9 +135,9 @@ impl CoberturaCoverageClient {
     pub fn new(url: Url, namespace_filter: Option<String>) -> Self {
         let raw_stream = connect_raw(&url);
         if raw_stream.is_some() {
-            log::debug!("Connected to cobertura agent's raw fast-path port");
+            tracing::debug!("Connected to cobertura agent's raw fast-path port");
         } else {
-            log::debug!(
+            tracing::debug!(
                 "Cobertura agent's raw fast-path port unavailable, using HTTP for /coverage"
             );
         }
@@ -186,7 +186,7 @@ impl CoberturaCoverageClient {
             Entry::Vacant(e) => {
                 let idx = self.first_unused_idx;
                 if idx >= MAP_SIZE * 8 {
-                    log::error!("Coverage map full, cannot track line {line} in {filename}");
+                    tracing::error!(line, file = %filename, "Coverage map full; cannot track line");
                     return None;
                 }
                 self.first_unused_idx += 1;
@@ -202,7 +202,7 @@ impl CoberturaCoverageClient {
                 if filename.contains(filter.as_str()) {
                     return true;
                 }
-                log::trace!("Skipping class {filename}");
+                tracing::trace!(class = %filename, "Skipping class");
                 false
             }
         }
@@ -251,7 +251,7 @@ impl CoberturaCoverageClient {
                 (fields.next(), fields.next(), fields.next(), fields.next())
             else {
                 if !entry.is_empty() {
-                    log::warn!("Malformed coverage line from cobertura agent: {entry:?}");
+                    tracing::warn!(entry = ?entry, "Malformed coverage line from Cobertura agent");
                 }
                 continue;
             };
@@ -259,7 +259,7 @@ impl CoberturaCoverageClient {
                 continue;
             }
             let (Ok(start), Ok(end)) = (start.parse::<u32>(), end.parse::<u32>()) else {
-                log::warn!("Malformed line range from cobertura agent: {entry:?}");
+                tracing::warn!(entry = ?entry, "Malformed line range from Cobertura agent");
                 continue;
             };
             let hit = hit == "1";
@@ -325,7 +325,7 @@ impl CoverageClient for CoberturaCoverageClient {
                     return;
                 }
                 Err(err) => {
-                    log::warn!(
+                    tracing::warn!(
                         "Raw fast-path coverage connection failed ({err}), \
                         falling back to HTTP for the rest of the run"
                     );
@@ -351,13 +351,19 @@ impl CoverageClient for CoberturaCoverageClient {
                     Ok(body) => match xml_de::from_str::<CoberturaCoverage>(&body) {
                         Ok(report) => self.process_coverage(report),
                         Err(err) => {
-                            log::error!("Failed to parse cobertura XML from cobertura agent: {err}")
+                            tracing::error!(
+                                "Failed to parse cobertura XML from cobertura agent: {err}"
+                            )
                         }
                     },
-                    Err(err) => log::error!("Failed to read coverage response body: {err}"),
+                    Err(err) => {
+                        tracing::error!(error = %err, "Failed to read coverage response body")
+                    }
                 }
             }
-            Err(err) => log::error!("Failed to fetch coverage from cobertura agent: {err}"),
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to fetch coverage from Cobertura agent")
+            }
         }
     }
 
@@ -378,7 +384,7 @@ impl CoverageClient for CoberturaCoverageClient {
         let response = match self.client.get(url).send() {
             Ok(r) => r,
             Err(err) => {
-                log::error!("Failed to request report from cobertura agent: {err}");
+                tracing::error!(error = %err, "Failed to request report from Cobertura agent");
                 return;
             }
         };
@@ -391,7 +397,9 @@ impl CoverageClient for CoberturaCoverageClient {
             .to_owned();
 
         match response.bytes() {
-            Err(err) => log::error!("Failed to read report response from cobertura agent: {err}"),
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to read report response from Cobertura agent")
+            }
             Ok(bytes) => {
                 if content_type.contains("zip") {
                     unpack_report_zip(&bytes, report_path);
@@ -400,12 +408,16 @@ impl CoverageClient for CoberturaCoverageClient {
                     let dest = report_path.join("cobertura");
                     let xml_path = dest.join("coverage.xml");
                     if let Err(err) = fs::create_dir_all(&dest) {
-                        log::error!("Cannot create cobertura report dir: {err}");
+                        tracing::error!(path = %dest.display(), error = %err, "Failed to create Cobertura report directory");
                         return;
                     }
                     match fs::write(&xml_path, &bytes) {
-                        Ok(()) => log::info!("Cobertura coverage XML written to {xml_path:?}"),
-                        Err(err) => log::error!("Failed to write cobertura coverage XML: {err}"),
+                        Ok(()) => {
+                            tracing::info!(path = %xml_path.display(), "Cobertura coverage XML written")
+                        }
+                        Err(err) => {
+                            tracing::error!(path = %xml_path.display(), error = %err, "Failed to write Cobertura coverage XML")
+                        }
                     }
                 }
             }
@@ -417,13 +429,13 @@ impl CoverageClient for CoberturaCoverageClient {
 fn unpack_report_zip(bytes: &[u8], report_path: &Path) {
     let dest = report_path.join("cobertura");
     if let Err(err) = fs::create_dir_all(&dest) {
-        log::error!("Cannot create cobertura report dir: {err}");
+        tracing::error!(path = %dest.display(), error = %err, "Failed to create Cobertura report directory");
         return;
     }
     let mut archive = match ZipArchive::new(Cursor::new(bytes)) {
         Ok(a) => a,
         Err(err) => {
-            log::error!("Failed to open report ZIP from cobertura agent: {err}");
+            tracing::error!(error = %err, "Failed to open report ZIP from Cobertura agent");
             return;
         }
     };
@@ -431,15 +443,15 @@ fn unpack_report_zip(bytes: &[u8], report_path: &Path) {
         let mut entry = match archive.by_index(i) {
             Ok(e) => e,
             Err(err) => {
-                log::warn!("Skipping zip entry {i}: {err}");
+                tracing::warn!(entry_index = i, error = %err, "Skipping ZIP entry");
                 continue;
             }
         };
         // enclosed_name rejects absolute paths and `..` escapes (zip-slip)
         let Some(relative_path) = entry.enclosed_name() else {
-            log::warn!(
-                "Skipping zip entry with suspicious path: {:?}",
-                entry.name()
+            tracing::warn!(
+                path = ?entry.name(),
+                "Skipping ZIP entry with suspicious path"
             );
             continue;
         };
@@ -451,16 +463,18 @@ fn unpack_report_zip(bytes: &[u8], report_path: &Path) {
                 let _ = fs::create_dir_all(parent);
             }
             match fs::File::create(&out_path) {
-                Err(err) => log::warn!("Cannot create {out_path:?}: {err}"),
+                Err(err) => {
+                    tracing::warn!(path = %out_path.display(), error = %err, "Failed to create report file")
+                }
                 Ok(mut out_file) => {
                     if let Err(err) = std::io::copy(&mut entry, &mut out_file) {
-                        log::warn!("Failed to write {out_path:?}: {err}");
+                        tracing::warn!(path = %out_path.display(), error = %err, "Failed to write report file");
                     }
                 }
             }
         }
     }
-    log::info!("Cobertura coverage report extracted to {dest:?}");
+    tracing::info!(path = %dest.display(), "Cobertura coverage report extracted");
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-use std::{borrow::Cow, fmt::Write, sync::Arc};
+use std::{fmt::Write, sync::Arc};
 
 use anyhow::{Context, Result};
 use reqwest::{
@@ -10,20 +10,18 @@ use reqwest_cookie_store::CookieStoreMutex;
 use url::Url;
 
 use super::Authentication;
-use crate::{header, openapi::spec::Spec};
-
-const BANNER: &str =
-    "=============================================================================";
-const LOG_TIP: &str = "Tip: for less verbose logging, set the flag \"--log-level=warn\"";
-const MAX_DISPLAYED_BODY_BYTES: usize = 1024;
+use crate::{
+    configuration::Configuration,
+    header,
+    openapi::spec::Spec,
+    reporting::output::{RequestResult, report_body, write_report},
+};
 
 /// What the report contains, beyond the essentials.
 #[derive(Clone, Copy)]
 struct ReportOptions {
     /// Print response bodies in full, instead of cutting them off
     full_bodies: bool,
-    /// Suggest lowering the log level
-    show_log_tip: bool,
 }
 
 /// A request that was sent to the API, and the response that came back.
@@ -47,6 +45,16 @@ enum Outcome {
         endpoint: String,
         error: reqwest::Error,
     },
+    BuildFailed {
+        endpoint: String,
+        error: anyhow::Error,
+    },
+}
+
+enum ProbeResult<'a> {
+    Response(&'a Exchange),
+    SendFailed,
+    BuildFailed,
 }
 
 impl Outcome {
@@ -57,14 +65,8 @@ impl Outcome {
     fn into_result(self) -> Result<()> {
         match self {
             Outcome::Success { .. } => Ok(()),
-            Outcome::Unauthorized(exchange) => {
-                bail!(
-                    "Could not authenticate: received 401 Unauthorized from {}",
-                    exchange.url
-                )
-            }
-            Outcome::SendFailed { error, .. } => {
-                Err(error).context("Error sending request to the API")
+            Outcome::Unauthorized(_) | Outcome::SendFailed { .. } | Outcome::BuildFailed { .. } => {
+                bail!("Authentication verification failed")
             }
         }
     }
@@ -125,35 +127,43 @@ fn cookie_header(cookie_store: &CookieStoreMutex, url: &Url) -> String {
 
 /// Probes every path with the given client. A "401 Unauthorized" means authentication
 /// has failed, in which case probing stops and the exchange is returned in the outcome.
-/// `observe` is called for every other completed exchange, as soon as it completes.
+/// `observe` is called for every completed exchange and failed request.
 fn check_endpoints<'a>(
     client: &Client,
     cookie_store: &CookieStoreMutex,
     default_headers: &HeaderMap,
     server_url: &str,
     paths: impl IntoIterator<Item = &'a str>,
-    mut observe: impl FnMut(&Exchange),
-) -> Result<Outcome> {
+    mut observe: impl FnMut(&str, ProbeResult<'_>),
+) -> Outcome {
     let mut checked = 0;
     for path in paths {
         let url = format!("{server_url}{path}");
-        match send_request(client, cookie_store, default_headers, &url)? {
-            Ok(exchange) => {
+        match send_request(client, cookie_store, default_headers, &url) {
+            Ok(Ok(exchange)) => {
+                observe(path, ProbeResult::Response(&exchange));
                 if exchange.status == StatusCode::UNAUTHORIZED {
-                    return Ok(Outcome::Unauthorized(Box::new(exchange)));
+                    return Outcome::Unauthorized(Box::new(exchange));
                 }
-                observe(&exchange);
                 checked += 1;
             }
-            Err(error) => {
-                return Ok(Outcome::SendFailed {
+            Ok(Err(error)) => {
+                observe(path, ProbeResult::SendFailed);
+                return Outcome::SendFailed {
                     endpoint: url,
                     error,
-                });
+                };
+            }
+            Err(error) => {
+                observe(path, ProbeResult::BuildFailed);
+                return Outcome::BuildFailed {
+                    endpoint: url,
+                    error,
+                };
             }
         }
     }
-    Ok(Outcome::Success { checked })
+    Outcome::Success { checked }
 }
 
 /// Labeled lines of the report, with the values aligned.
@@ -187,21 +197,6 @@ fn format_headers(out: &mut String, headers: &HeaderMap<HeaderValue>, cookies: &
 }
 
 /// Cuts long bodies short, so that a large response doesn't bury the rest of the report.
-fn truncate_body(body: &str) -> Cow<'_, str> {
-    if body.len() <= MAX_DISPLAYED_BODY_BYTES {
-        return Cow::Borrowed(body);
-    }
-    let mut end = MAX_DISPLAYED_BODY_BYTES;
-    while !body.is_char_boundary(end) {
-        end -= 1;
-    }
-    Cow::Owned(format!(
-        "{}\n... ({} more bytes not shown)",
-        &body[..end],
-        body.len() - end
-    ))
-}
-
 /// Formats the exchange as a block, preceded by a blank line to set it apart.
 fn format_exchange(exchange: &Exchange, options: ReportOptions) -> String {
     let mut out = String::from("\n");
@@ -210,11 +205,7 @@ fn format_exchange(exchange: &Exchange, options: ReportOptions) -> String {
     let _ = writeln!(out, "Response: {}", exchange.status);
     format_headers(&mut out, &exchange.response_headers, "");
     let _ = writeln!(out, "  Body:");
-    let body = if options.full_bodies {
-        Cow::Borrowed(exchange.body.as_str())
-    } else {
-        truncate_body(&exchange.body)
-    };
+    let body = report_body(&exchange.body, options.full_bodies);
     if body.is_empty() {
         let _ = writeln!(out, "    (empty)");
     }
@@ -256,53 +247,8 @@ fn format_credentials(authentication: &Authentication) -> String {
     format!("Authentication:\n{}", rows("  ", &items))
 }
 
-fn format_outcome(outcome: &Outcome, options: ReportOptions) -> String {
-    let mut out = String::new();
-    match outcome {
-        Outcome::Success { checked } => {
-            let s = if *checked == 1 { "" } else { "s" };
-            let _ = write!(out, "\nResult: success ({checked} endpoint{s} checked)\n");
-        }
-        Outcome::Unauthorized(exchange) => {
-            out.push_str(&format_exchange(exchange, options));
-            out.push_str("\nResult: failed\n");
-            out.push_str(&rows(
-                "  ",
-                &[(
-                    "Reason",
-                    format!("received {} from {}", exchange.status, exchange.url),
-                )],
-            ));
-        }
-        Outcome::SendFailed { endpoint, error } => {
-            out.push_str("\nResult: failed\n");
-            out.push_str(&rows(
-                "  ",
-                &[
-                    (
-                        "Reason",
-                        format!("could not send request to {endpoint}: {error}"),
-                    ),
-                    ("Hint", "is the API up and running?".to_string()),
-                ],
-            ));
-        }
-    }
-    out.push('\n');
-    if options.show_log_tip {
-        let _ = writeln!(out, "{LOG_TIP}");
-    }
-    let _ = writeln!(out, "{BANNER}");
-    out
-}
-
-/// `verbose` is the number of times the verbose flag was given: once prints every
-/// exchange, twice also prints response bodies in full.
+/// Verifies authentication and writes the final report independently of logging.
 pub fn verify_auth(api: Spec, verbose: u8) -> Result<()> {
-    println!("{BANNER}");
-    println!(" WuppieFuzz authentication verification");
-    println!("{BANNER}\n");
-
     // Get the API server from the OpenAPI spec
     let server = api
         .servers
@@ -324,34 +270,145 @@ pub fn verify_auth(api: Spec, verbose: u8) -> Result<()> {
         .default_headers(default_headers.clone())
         .build()?;
 
-    print!("{}", format_credentials(&authentication));
-
     let options = ReportOptions {
         full_bodies: verbose >= 2,
-        show_log_tip: log::max_level() > log::LevelFilter::Warn,
     };
     let paths = api.paths.iter().flat_map(|paths| paths.keys());
+    let mut checked = 0;
+    let mut exchanges = Vec::new();
+    let mut human_exchanges = String::new();
+    let mut requests = Vec::new();
     let outcome = check_endpoints(
         &client,
         &cookie_store,
         &default_headers,
         &server.url,
         paths.map(String::as_str),
-        |exchange| {
-            if verbose >= 1 {
-                print!("{}", format_exchange(exchange, options));
+        |path, result| {
+            let index = requests.len();
+            match result {
+                ProbeResult::Response(exchange) => {
+                    checked += 1;
+                    let outcome = if exchange.status == StatusCode::UNAUTHORIZED {
+                        "unauthorized"
+                    } else {
+                        "completed"
+                    };
+                    requests.push(RequestResult::new(
+                        index,
+                        "GET",
+                        path,
+                        outcome,
+                        Some(exchange.status.as_u16()),
+                    ));
+                    exchanges.push(sensitive_exchange(exchange, options));
+                    human_exchanges.push_str(&format_exchange(exchange, options));
+                }
+                ProbeResult::SendFailed => {
+                    requests.push(RequestResult::new(index, "GET", path, "send_failed", None))
+                }
+                ProbeResult::BuildFailed => {
+                    requests.push(RequestResult::new(index, "GET", path, "build_failed", None))
+                }
             }
         },
-    )?;
+    );
 
-    // Failures go to stderr, so that stdout only carries successful output
-    let report = format_outcome(&outcome, options);
-    if outcome.is_success() {
-        print!("{report}");
+    let failure = match &outcome {
+        Outcome::Success { checked: count } => {
+            debug_assert_eq!(*count, checked);
+            None
+        }
+        Outcome::Unauthorized(exchange) => Some(serde_json::json!({
+            "kind": "unauthorized", "http_status": exchange.status.as_u16()
+        })),
+        Outcome::SendFailed { .. } => {
+            Some(serde_json::json!({ "kind": "send_failed", "http_status": null }))
+        }
+        Outcome::BuildFailed { .. } => {
+            Some(serde_json::json!({ "kind": "build_failed", "http_status": null }))
+        }
+    };
+    let failure_details = match &outcome {
+        Outcome::SendFailed { endpoint, error } => Some(format!("{endpoint}: {error}")),
+        Outcome::BuildFailed { endpoint, error } => Some(format!("{endpoint}: {error:#}")),
+        _ => None,
+    };
+    let sensitive = serde_json::json!({
+        "credentials": format_credentials(&authentication),
+        "exchanges": exchanges,
+        "failure_details": failure_details,
+    });
+    let status = if outcome.is_success() {
+        "success"
     } else {
-        eprint!("{report}");
+        "failed"
+    };
+    let mut human = format!(
+        "Authentication verification report\nResult: {status}\nAuthentication mode: {}\nRequests checked: {checked}\nRequests:",
+        authentication_mode(&authentication)
+    );
+    for request in &requests {
+        let _ = write!(human, "\n{}", request.human());
     }
+    let _ = write!(
+        human,
+        "\n\n{}{}",
+        format_credentials(&authentication),
+        human_exchanges
+    );
+    if let Some(details) = failure_details {
+        let _ = write!(human, "\nFailure details: {details}");
+    }
+    write_report(
+        Configuration::must_get().output_format,
+        &human,
+        &serde_json::json!({
+            "version": 1,
+            "status": status,
+            "checked": checked,
+            "authentication_mode": authentication_mode(&authentication),
+            "failure": failure,
+            "requests": requests,
+            "sensitive": sensitive,
+        }),
+    )?;
     outcome.into_result()
+}
+
+fn authentication_mode(authentication: &Authentication) -> &'static str {
+    match authentication {
+        Authentication::None => "none",
+        Authentication::Raw(_) => "raw",
+        Authentication::Basic(_) => "basic",
+        Authentication::Bearer(_) => "bearer",
+        Authentication::Cookie(_) => "cookie",
+        Authentication::OAuth(_) => "oauth",
+    }
+}
+
+fn sensitive_exchange(exchange: &Exchange, options: ReportOptions) -> serde_json::Value {
+    let headers = |headers: &HeaderMap| {
+        headers
+            .iter()
+            .map(|(name, value)| {
+                serde_json::json!({
+                    "name": name.as_str(),
+                    "value": String::from_utf8_lossy(value.as_bytes()),
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let body = report_body(&exchange.body, options.full_bodies);
+    serde_json::json!({
+        "method": exchange.method.as_str(),
+        "url": exchange.url.as_str(),
+        "request_headers": headers(&exchange.request_headers),
+        "cookies": exchange.cookies,
+        "status": exchange.status.as_u16(),
+        "response_headers": headers(&exchange.response_headers),
+        "body": body,
+    })
 }
 
 #[cfg(test)]
@@ -375,9 +432,12 @@ mod tests {
             &default_headers,
             server_url,
             paths.iter().copied(),
-            |_| observed += 1,
-        )
-        .unwrap();
+            |_, result| {
+                if matches!(result, ProbeResult::Response(_)) {
+                    observed += 1;
+                }
+            },
+        );
         (outcome, observed)
     }
 
@@ -417,7 +477,7 @@ mod tests {
         };
         assert_eq!(exchange.url.path(), "/secret");
         assert_eq!(exchange.body, "go away");
-        assert_eq!(observed, 1);
+        assert_eq!(observed, 2);
     }
 
     #[test]
@@ -432,6 +492,14 @@ mod tests {
         let (outcome, observed) = check(&format!("http://127.0.0.1:{port}"), &["/a"]);
 
         assert!(matches!(outcome, Outcome::SendFailed { .. }));
+        assert_eq!(observed, 0);
+    }
+
+    #[test]
+    fn invalid_url_is_a_build_failure() {
+        let (outcome, observed) = check("http://[::", &["/a"]);
+
+        assert!(matches!(outcome, Outcome::BuildFailed { .. }));
         assert_eq!(observed, 0);
     }
 
@@ -451,7 +519,7 @@ mod tests {
             body: "nope".to_string(),
         };
 
-        let report = format_outcome(&Outcome::Unauthorized(Box::new(exchange)), WITH_TIP);
+        let report = format_exchange(&exchange, QUIET);
 
         assert!(report.contains("Request:  GET http://localhost:8080/pets"));
         assert!(report.contains("authorization: Bearer secret"));
@@ -459,27 +527,12 @@ mod tests {
         assert!(report.contains("Response: 401 Unauthorized"));
         assert!(report.contains("content-type: text/plain"));
         assert!(report.contains("  Body:\n    nope\n"));
-        assert!(report.contains("Result: failed"));
-        assert!(
-            report.contains("Reason: received 401 Unauthorized from http://localhost:8080/pets")
-        );
-        assert!(report.contains(LOG_TIP));
         // The exchange is separated from whatever precedes it by a blank line
         assert!(report.starts_with("\nRequest:"));
     }
 
-    const WITH_TIP: ReportOptions = ReportOptions {
-        full_bodies: false,
-        show_log_tip: true,
-    };
-    const QUIET: ReportOptions = ReportOptions {
-        full_bodies: false,
-        show_log_tip: false,
-    };
-    const FULL_BODIES: ReportOptions = ReportOptions {
-        full_bodies: true,
-        show_log_tip: false,
-    };
+    const QUIET: ReportOptions = ReportOptions { full_bodies: false };
+    const FULL_BODIES: ReportOptions = ReportOptions { full_bodies: true };
 
     fn exchange_with_body(body: &str) -> Exchange {
         Exchange {
@@ -503,31 +556,22 @@ mod tests {
 
     #[test]
     fn long_bodies_are_only_printed_in_full_when_asked() {
-        let exchange = exchange_with_body(&"x".repeat(MAX_DISPLAYED_BODY_BYTES + 10));
+        let exchange = exchange_with_body(&"x".repeat(1024 + 10));
 
         assert!(format_exchange(&exchange, QUIET).contains("(10 more bytes not shown)"));
         let full = format_exchange(&exchange, FULL_BODIES);
         assert!(!full.contains("more bytes not shown"));
-        assert!(full.contains(&"x".repeat(MAX_DISPLAYED_BODY_BYTES + 10)));
+        assert!(full.contains(&"x".repeat(1024 + 10)));
     }
 
     #[test]
     fn short_bodies_are_kept_and_long_bodies_are_truncated_on_a_char_boundary() {
-        assert_eq!(truncate_body("short"), "short");
+        assert_eq!(report_body("short", false), "short");
 
         // 'é' is 2 bytes, so the 1024-byte limit falls in the middle of a character
-        let long = format!("a{}", "é".repeat(MAX_DISPLAYED_BODY_BYTES));
-        let truncated = truncate_body(&long);
+        let long = format!("a{}", "é".repeat(1024));
+        let truncated = report_body(&long, false);
         assert!(truncated.starts_with("aéé"));
         assert!(truncated.ends_with(&format!("... ({} more bytes not shown)", long.len() - 1023)));
-    }
-
-    #[test]
-    fn log_tip_is_optional() {
-        let report = format_outcome(&Outcome::Success { checked: 1 }, QUIET);
-
-        assert!(report.contains("Result: success (1 endpoint checked)"));
-        assert!(!report.contains(LOG_TIP));
-        assert!(report.contains(BANNER));
     }
 }

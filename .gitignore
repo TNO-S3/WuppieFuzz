@@ -20,3 +20,4 @@ reports/
 jacoco_report.exec
 endpointcoverage/
 version.hash
+/tmp

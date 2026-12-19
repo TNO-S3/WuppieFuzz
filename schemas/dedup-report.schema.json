@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WuppieFuzz deduplication summary, version 1",
+  "type": "object",
+  "required": ["version", "report_path", "summary"],
+  "properties": {
+    "version": { "const": 1 },
+    "report_path": { "type": "string" },
+    "summary": {
+      "type": "object",
+      "required": ["total_files", "reproduced", "unique_clusters", "non_reproducible", "skipped"],
+      "properties": {
+        "total_files": { "type": "integer", "minimum": 0 },
+        "reproduced": { "type": "integer", "minimum": 0 },
+        "unique_clusters": { "type": "integer", "minimum": 0 },
+        "non_reproducible": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "minimization": {
+          "type": "object",
+          "required": ["minimized", "unchanged", "failed"],
+          "properties": {
+            "minimized": { "type": "integer", "minimum": 0 },
+            "unchanged": { "type": "integer", "minimum": 0 },
+            "failed": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

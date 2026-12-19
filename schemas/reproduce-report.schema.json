@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WuppieFuzz replay summary, version 1",
+  "type": "object",
+  "required": ["version", "input_file", "total_requests", "skipped_requests", "stop_reason", "requests", "sensitive"],
+  "properties": {
+    "version": { "const": 1 },
+    "input_file": { "type": "string" },
+    "total_requests": { "type": "integer", "minimum": 0 },
+    "skipped_requests": { "type": "integer", "minimum": 0 },
+    "stop_reason": { "enum": ["completed", "completed_with_skips", "finding", "build_failed", "send_failed"] },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "method", "endpoint", "outcome", "http_status"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "method": { "type": "string" },
+          "endpoint": { "type": "string" },
+          "finding_kind": { "type": "string" },
+          "outcome": { "enum": ["completed", "finding", "unresolved", "generation_failed", "build_failed", "send_failed"] },
+          "http_status": { "type": ["integer", "null"], "minimum": 100, "maximum": 999 }
+        },
+        "if": { "properties": { "outcome": { "enum": ["completed", "finding"] } } },
+        "then": { "properties": { "http_status": { "type": "integer" } } },
+        "else": { "properties": { "http_status": { "type": "null" } } },
+        "additionalProperties": false
+      }
+    },
+    "sensitive": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "curl", "response_body", "error"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "curl": { "type": "string" },
+          "response_body": { "type": ["string", "null"] },
+          "error": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

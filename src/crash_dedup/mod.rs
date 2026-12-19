@@ -46,6 +46,7 @@ use crate::{
     },
     input::OpenApiInput,
     openapi::{parse_api_spec, spec::Spec},
+    reporting::output::write_report as write_command_report,
 };
 
 const DEDUP_PROGRESS_INTERVAL: usize = 100;
@@ -125,7 +126,34 @@ pub fn dedup_crashes(
     write_report(&output_directory, &report)?;
     log_summary(&report.summary, &output_directory);
 
-    Ok(())
+    let minimization = report
+        .summary
+        .minimization
+        .as_ref()
+        .map(|summary| {
+            format!(
+                "Minimization:\n  Minimized: {}\n  Unchanged: {}\n  Failed: {}\n",
+                summary.minimized, summary.unchanged, summary.failed
+            )
+        })
+        .unwrap_or_default();
+    write_command_report(
+        config.output_format,
+        &format!(
+            "Deduplication report\nFiles processed: {}\nReproduced: {}\nUnique clusters: {}\nNon-reproducible: {}\nSkipped: {}\n{minimization}Cluster report: {}",
+            report.summary.total_files,
+            report.summary.reproduced,
+            report.summary.unique_clusters,
+            report.summary.non_reproducible,
+            report.summary.skipped,
+            output_directory.join("clusters.json").display()
+        ),
+        &serde_json::json!({
+            "version": 1,
+            "report_path": output_directory.join("clusters.json"),
+            "summary": report.summary,
+        }),
+    )
 }
 
 #[derive(Debug, Serialize)]
@@ -341,7 +369,7 @@ fn write_cluster_outputs(
 
     let total = clusters.len();
     let minimized_directory = output_directory.join("minimized");
-    log::info!("Starting crash minimization ({mode:?}): {total} clusters");
+    tracing::info!(mode = ?mode, clusters = total, "Starting crash minimization");
 
     for (index, (cluster_key, cluster)) in clusters.iter_mut().enumerate() {
         let unique_destination =
@@ -399,9 +427,10 @@ fn write_cluster_outputs(
 
         cluster.representative = relative_string(output_directory, &unique_destination);
         cluster.minimization = Some(ClusterMinimizationReport { mode, files });
-        log::info!(
-            "Crash minimization progress: {}/{total} clusters processed",
-            index + 1
+        tracing::info!(
+            processed = index + 1,
+            total = total,
+            "Crash minimization progress"
         );
     }
 
@@ -494,21 +523,21 @@ fn minimization_summary(clusters: &[CrashCluster]) -> Option<MinimizationSummary
 
 /// Log end-of-run counts and optional minimization breakdown.
 fn log_summary(summary: &DedupSummary, output_directory: &Path) {
-    log::info!(
-        "Dedup complete: {} crash files, {} reproduced, {} unique clusters, {} non-reproducible, {} skipped. Output: {}",
-        summary.total_files,
-        summary.reproduced,
-        summary.unique_clusters,
-        summary.non_reproducible,
-        summary.skipped,
-        output_directory.display()
+    tracing::info!(
+        total_files = summary.total_files,
+        reproduced = summary.reproduced,
+        unique_clusters = summary.unique_clusters,
+        non_reproducible = summary.non_reproducible,
+        skipped = summary.skipped,
+        output_path = %output_directory.display(),
+        "Crash deduplication completed"
     );
     if let Some(m) = &summary.minimization {
-        log::info!(
-            "Minimization: {} minimized, {} unchanged, {} failed",
-            m.minimized,
-            m.unchanged,
-            m.failed
+        tracing::info!(
+            minimized = m.minimized,
+            unchanged = m.unchanged,
+            failed = m.failed,
+            "Crash minimization completed"
         );
     }
 }
@@ -606,8 +635,13 @@ fn log_progress(
     skipped: usize,
 ) {
     if processed < total && processed.is_multiple_of(DEDUP_PROGRESS_INTERVAL) {
-        log::info!(
-            "Dedup progress: {processed}/{total} files processed, {unique_clusters} unique clusters, {non_reproducible} non-reproducible, {skipped} skipped"
+        tracing::info!(
+            processed = processed,
+            total = total,
+            unique_clusters = unique_clusters,
+            non_reproducible = non_reproducible,
+            skipped = skipped,
+            "Crash deduplication progress"
         );
     }
 }

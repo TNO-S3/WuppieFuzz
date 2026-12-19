@@ -255,7 +255,7 @@ fn register_test_case(
     let file_path = locate_test_case(id).map_or_else(
         || {
             let message = format!("Could not locate a test case file named {id} on disk");
-            log::warn!("{message}");
+            tracing::warn!("{message}");
             warnings.push(Warning::missing_test_case(message));
             id.to_string()
         },
@@ -356,7 +356,7 @@ pub(crate) fn build_report(ctx: WfcReportContext<'_>) -> WfcReport {
             let message = format!(
                 "Could not load corpus entry {id:?} from disk, skipping it in the WFC report"
             );
-            log::warn!("{message}");
+            tracing::warn!("{message}");
             warnings.push(Warning::missing_test_case(message));
             continue;
         };
@@ -509,18 +509,18 @@ pub(crate) fn persist_report(
     // Objectives (crashes/timeouts) do not necessarily have an associated validation
     // error recorded in the endpoint coverage map (e.g. plain timeouts), but their
     // count is still useful context for consumers of this report.
-    log::info!(
-        "Writing WFC report with {} test cases, {} found faults and {} objectives (crashes/timeouts) to {}",
-        report.total_tests,
-        report.faults.total_number,
-        solutions_count,
-        report_path.display()
+    tracing::info!(
+        tests = report.total_tests,
+        faults = report.faults.total_number,
+        objectives = solutions_count,
+        path = %report_path.display(),
+        "Writing WFC report"
     );
 
     let report_file = report_path.join("report.json");
     let file = File::create(&report_file)?;
     serde_json::to_writer_pretty(file, report)?;
-    log::info!("WFC report written to {}", report_file.display());
+    tracing::info!(path = %report_file.display(), "WFC report written");
 
     Ok(())
 }

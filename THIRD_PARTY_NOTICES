@@ -91,7 +91,7 @@ Copyright notices (differences from the text above):
 - futures-channel, futures-core, futures-executor, futures-io, futures-macro, futures-sink, futures-task, futures-util:
     Copyright (c) 2016 Alex Crichton
     Copyright (c) 2017 The Tokio Authors
-- windows, windows-collections, windows-core, windows-future, windows-implement, windows-interface, windows-link, windows-numerics, windows-registry, windows-result, windows-strings, windows-sys, windows-targets, windows-threading, windows_x86_64_gnu, windows_x86_64_msvc:
+- windows, windows-collections, windows-core, windows-future, windows-implement, windows-interface, windows-link, windows-numerics, windows-registry, windows-result, windows-strings, windows-sys, windows-threading:
     Copyright (c) Microsoft Corporation.
 - reqwest:
     Copyright 2016 Sean McArthur
@@ -108,8 +108,6 @@ Copyright notices (differences from the text above):
     Copyright 2017 quininer kel
 - ppv-lite86:
     Copyright 2019 The CryptoCorrosion Contributors
-- kv-log-macro:
-    Copyright 2019 Yoshua Wuyts
 - iana-time-zone:
     Copyright 2020 Andrew Straw
 - wide:
@@ -130,6 +128,7 @@ Components:
 - addr2line
 - adler2
 - ahash
+- allocator-api2
 - anstream
 - anstyle
 - anstyle-parse
@@ -142,8 +141,11 @@ Components:
 - aws-lc-sys
 - backtrace
 - base64
+- bit-set
+- bit-vec
 - bitflags
 - build_id2
+- bytecount
 - bytemuck
 - camino
 - cargo-platform
@@ -177,11 +179,10 @@ Components:
 - document-features
 - dunce
 - either
+- email_address
 - encoding_rs
 - enumset
 - enumset_derive
-- env_filter
-- env_logger
 - equivalent
 - erased-serde
 - errno
@@ -228,7 +229,6 @@ Components:
 - itertools
 - itoa
 - jobserver
-- kv-log-macro
 - lazy_static
 - lcov
 - libafl
@@ -254,6 +254,7 @@ Components:
 - no_std_time
 - nonzero_macros
 - num
+- num-bigint
 - num-complex
 - num-conv
 - num-derive
@@ -297,6 +298,8 @@ Components:
 - rand
 - rand_chacha
 - rand_core
+- ref-cast
+- ref-cast-impl
 - regex
 - regex-automata
 - regex-syntax
@@ -342,6 +345,7 @@ Components:
 - tempfile
 - thiserror
 - thiserror-impl
+- thread_local
 - time
 - time-core
 - time-macros
@@ -358,6 +362,7 @@ Components:
 - typed-path
 - typeid
 - uds
+- unicode-general-category
 - unicode-ident
 - unicode-segmentation
 - unicode-truncate
@@ -369,7 +374,6 @@ Components:
 - utf8parse
 - utf_types
 - uuid
-- value-bag
 - vcpkg
 - version_check
 - wait-timeout
@@ -387,10 +391,7 @@ Components:
 - windows-result
 - windows-strings
 - windows-sys
-- windows-targets
 - windows-threading
-- windows_x86_64_gnu
-- windows_x86_64_msvc
 - yaml_serde
 - zerocopy
 - zeroize
@@ -515,6 +516,9 @@ Copyright notices (differences from the text above):
 
 - openssl-sys:
     Copyright (c) 2014 Alex Crichton
+- nu-ansi-term:
+    Copyright (c) 2014 Benjamin Sago
+    Copyright (c) 2021-2022 The Nushell Project Developers
 - mio:
     Copyright (c) 2014 Carl Lerche and other MIO contributors
 - tracing-core 0.1.36, zip:
@@ -525,7 +529,7 @@ Copyright notices (differences from the text above):
     Copyright (c) 2014 Ty Overby
 - hyper:
     Copyright (c) 2014-2026 Sean McArthur
-- aho-corasick, byteorder, csv, csv-core, jiff, jiff-core, memchr, walkdir:
+- aho-corasick, byteorder, csv, csv-core, memchr, walkdir:
     Copyright (c) 2015 Andrew Gallant
 - nix:
     Copyright (c) 2015 Carl Lerche + nix-rust Authors
@@ -537,6 +541,9 @@ Copyright notices (differences from the text above):
     Copyright (c) 2015 Jonathan Reem
 - schannel:
     Copyright (c) 2015 steffengy
+- data-encoding:
+    Copyright (c) 2015-2020 Julien Cretin
+    Copyright (c) 2017-2020 Google Inc.
 - aws-lc-sys:
     Copyright (c) 2015-2020 the fiat-crypto authors (see
 - cargo-license:
@@ -579,9 +586,11 @@ Copyright notices (differences from the text above):
     Copyright (c) 2019 Carl Lerche
 - assert-json-diff:
     Copyright (c) 2019 David Pedersen
+- matchers, sharded-slab:
+    Copyright (c) 2019 Eliza Weisman
 - strum, strum_macros:
     Copyright (c) 2019 Peter Glotfelty
-- tracing, tracing-attributes, tracing-core 0.1.36:
+- tracing, tracing-attributes, tracing-core 0.1.36, tracing-log, tracing-serde, tracing-subscriber:
     Copyright (c) 2019 Tokio Contributors
 - tower, tower-layer, tower-service:
     Copyright (c) 2019 Tower Contributors
@@ -596,22 +605,28 @@ Copyright notices (differences from the text above):
     Copyright (c) 2019-2026 Sean McArthur & Hyper Contributors
 - axum-core:
     Copyright (c) 2019–2025 axum Contributors
-- json_env_logger2:
-    Copyright (c) 2020 Doug Tangren
 - build_html:
     Copyright (c) 2020 Joseph Skubal
 - cfg_aliases:
     Copyright (c) 2020 Katharos Technology
 - tuple_list:
     Copyright (c) 2020 Valerii Lashmanov
+- jsonschema, referencing:
+    Copyright (c) 2020-2026 Dmitry Dygalo
 - virtue:
     Copyright (c) 2021 Victor Koenders
 - arbitrary-int, bitbybit:
     Copyright (c) 2022 Daniel Lehmann
 - matchit:
     Copyright (c) 2022 Ibraheem Ahmed
+- outref:
+    Copyright (c) 2022 Nugine
 - hyper-util:
     Copyright (c) 2023-2025 Sean McArthur
+- micromap:
+    Copyright (c) 2023-2026 Yegor Bugayenko
+- fluent-uri:
+    Copyright (c) 2024 Scallop Ye
 - convert_case:
     Copyright (c) 2025 rutrum
 - z3-src:
@@ -620,6 +635,8 @@ Copyright notices (differences from the text above):
     Copyright (c) Tokio Contributors
 - simd-adler32:
     Copyright (c) [2021] [Marvin Countryman]
+- fancy-regex:
+    Copyright 2015 The Fancy Regex Authors.
 - synstructure:
     Copyright 2016 Nika Layzell
 - rand_regex:
@@ -656,8 +673,11 @@ Components:
 - darling
 - darling_core
 - darling_macro
+- data-encoding
 - derive_more
 - derive_more-impl
+- fancy-regex
+- fluent-uri
 - fs_extra
 - h2
 - hostname
@@ -665,33 +685,40 @@ Components:
 - http-body-util
 - hyper
 - hyper-util
-- jiff
-- jiff-core
-- json_env_logger2
+- jsonschema
+- jsonschema-graph
+- jsonschema-regex
+- jsonschema-value
 - lazy-regex
 - lazy-regex-proc_macros
 - libm
 - libsqlite3-sys
 - libyaml-rs
+- matchers
 - matchit
 - memchr
 - memoffset
+- micromap
 - mio
 - mockito
 - nix
+- nu-ansi-term
 - oas3
 - objc2
 - objc2-encode
 - openssl-sys
 - ordered-float
+- outref
 - quick-xml
 - rand_regex
+- referencing
 - rusqlite
 - same-file
 - schannel
 - serde-value
 - serial_test
 - serial_test_derive
+- sharded-slab
 - simd-adler32
 - slab
 - strsim
@@ -711,10 +738,15 @@ Components:
 - tracing
 - tracing-attributes
 - tracing-core
+- tracing-log
+- tracing-serde
+- tracing-subscriber
 - try-lock
 - tuple_list
 - urlencoding
+- uuid-simd
 - virtue
+- vsimd
 - walkdir
 - want
 - winapi-util
@@ -724,6 +756,34 @@ Components:
 - z3-sys
 - zip
 - zmij
+
+===============================================================================
+MIT-0 LICENSE NOTICE
+
+This product includes software licensed under the MIT No Attribution:
+
+MIT No Attribution
+
+Copyright 2024 Scallop Ye
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Components:
+
+- borrow-or-share
 
 ===============================================================================
 MPL-2.0 LICENSE NOTICE

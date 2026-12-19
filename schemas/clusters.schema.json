@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WuppieFuzz clusters.json",
+  "type": "object",
+  "required": ["summary", "clusters", "non_reproducible", "skipped"],
+  "properties": {
+    "summary": {
+      "type": "object",
+      "required": ["total_files", "reproduced", "unique_clusters", "non_reproducible", "skipped"],
+      "properties": {
+        "total_files": { "$ref": "#/$defs/count" },
+        "reproduced": { "$ref": "#/$defs/count" },
+        "unique_clusters": { "$ref": "#/$defs/count" },
+        "non_reproducible": { "$ref": "#/$defs/count" },
+        "skipped": { "$ref": "#/$defs/count" },
+        "minimization": {
+          "type": "object",
+          "required": ["minimized", "unchanged", "failed"],
+          "properties": {
+            "minimized": { "$ref": "#/$defs/count" },
+            "unchanged": { "$ref": "#/$defs/count" },
+            "failed": { "$ref": "#/$defs/count" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "clusters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "representative", "members", "member_count", "representative_crashing_request_index", "identity"],
+        "properties": {
+          "key": { "type": "string" },
+          "representative": { "type": "string" },
+          "members": { "type": "array", "items": { "type": "string" } },
+          "member_count": { "$ref": "#/$defs/count" },
+          "representative_crashing_request_index": { "$ref": "#/$defs/count" },
+          "identity": {
+            "type": "object",
+            "required": ["exit_kind", "crash_kind", "http_status", "validation_error_discriminant", "endpoint", "response_class"],
+            "properties": {
+              "exit_kind": { "type": "string" },
+              "crash_kind": { "type": "string" },
+              "http_status": { "type": ["integer", "null"], "minimum": 100, "maximum": 999 },
+              "validation_error_discriminant": { "type": ["string", "null"] },
+              "endpoint": { "type": ["string", "null"] },
+              "response_class": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "minimization": {
+            "type": "object",
+            "required": ["mode", "files"],
+            "properties": {
+              "mode": { "enum": ["representative", "all"] },
+              "files": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": ["status", "original_request_count", "minimized_request_count", "candidate_replays", "removed_request_count"],
+                  "properties": {
+                    "status": { "enum": ["minimized", "unchanged", "failed"] },
+                    "original_request_count": { "$ref": "#/$defs/count" },
+                    "minimized_request_count": { "$ref": "#/$defs/count" },
+                    "candidate_replays": { "$ref": "#/$defs/count" },
+                    "removed_request_count": { "$ref": "#/$defs/count" },
+                    "failure_reason": { "type": "string" },
+                    "output": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "non_reproducible": { "$ref": "#/$defs/file_results" },
+    "skipped": { "$ref": "#/$defs/file_results" }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "file_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "reason"],
+        "properties": { "path": { "type": "string" }, "reason": { "type": "string" } },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

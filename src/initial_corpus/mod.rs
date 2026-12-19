@@ -48,12 +48,14 @@ pub fn load_starting_corpus(
             .to_str()
             .expect("Invalid utf-8 encountered in filenames in the corpus directory");
         match file_name_str.starts_with('.') {
-            true => log::debug!("File {file_name_str} is ignored as it starts with a '.'"),
+            true => tracing::debug!(file = file_name_str, "Skipping hidden corpus file"),
             false => {
                 let file = file.path();
                 match serde_yaml::from_reader(std::fs::File::open(&file)?) {
                     Ok(input) => corpus_vec.push(input),
-                    Err(err) => log::warn!("File {file_name_str} could not be parsed: {err:?}"),
+                    Err(err) => {
+                        tracing::warn!(file = file_name_str, error = ?err, "Failed to parse corpus file")
+                    }
                 }
             }
         }
@@ -84,10 +86,15 @@ where
     for<'b> O: MapObserver<Entry = T> + AsIter<'b, Item = T>,
     T: Copy + Hash + Eq,
 {
-    log::info!("Start corpus minimization");
-    log::info!("Size before {}", state.corpus().count());
+    tracing::info!(
+        inputs = state.corpus().count(),
+        "Starting corpus minimization"
+    );
     minimizer.minimize(fuzzer, executor, mgr, state)?;
-    log::info!("Size after {}", state.corpus().count());
+    tracing::info!(
+        inputs = state.corpus().count(),
+        "Corpus minimization completed"
+    );
     let corpus_size = state.corpus().count();
     mgr.fire(
         state,
@@ -112,21 +119,25 @@ where
 /// the dependencies between parameters of the requests in each series generated
 /// as the initial corpus) used to generate the initial corpus is then written
 /// to the `report_path`.
-pub fn generate_corpus_to_files(spec: &Spec, corpus_dir: &Path, report_path: Option<&Path>) {
+pub fn generate_corpus_to_files(
+    spec: &Spec,
+    corpus_dir: &Path,
+    report_path: Option<&Path>,
+) -> anyhow::Result<usize> {
     let inputs = initial_corpus_from_api(spec);
-    log::debug!("Writing corpus to file...");
-    if let Err(e) = write_corpus_to_files(&inputs, corpus_dir) {
-        log::warn!("Error writing corpus to file: {e}");
-    } else {
-        log::info!("Wrote generated corpus to {corpus_dir:?}");
-    }
+    tracing::debug!(path = %corpus_dir.display(), "Writing generated corpus");
+    write_corpus_to_files(&inputs, corpus_dir).context("Failed to write generated corpus")?;
+    tracing::info!(path = %corpus_dir.display(), inputs = inputs.len(), "Generated corpus written");
     if let Some(report_path) = report_path {
         // The dependency graph was already generated while creating it from the API
         // but it is cheap to build, so we can afford to do it again for reporting.
         let dependency_graph = DependencyGraph::new(spec);
-        let _ = dependency_graph.write_report(report_path);
-        let _ = write_corpus_report(&inputs, report_path);
+        dependency_graph
+            .write_report(report_path)
+            .context("Failed to write dependency graph")?;
+        write_corpus_report(&inputs, report_path).context("Failed to write corpus report")?;
     }
+    Ok(inputs.len())
 }
 
 pub fn write_corpus_to_files(
@@ -149,8 +160,10 @@ pub fn write_corpus_to_files(
 /// Loads an `OpenApiInput` from a yaml file and prints its contents.
 pub fn print_starting_corpus(filename: &Path) {
     match load_starting_corpus(filename) {
-        Ok(res) => log::debug!("{res:?}"),
-        Err(err) => log::error!("Error: {err}"),
+        Ok(res) => tracing::debug!(corpus = ?res, "Loaded starting corpus"),
+        Err(err) => {
+            tracing::error!(path = %filename.display(), error = %err, "Failed to load starting corpus")
+        }
     }
 }
 
@@ -162,16 +175,15 @@ pub fn initialize_corpus(
     let mut corpus = InMemoryOnDiskCorpus::new(PathBuf::from(QUEUE_DIR)).unwrap();
     match initial_corpus_path {
         Some(initial_corpus_path) => {
-            log::info!("Filling corpus from file: {initial_corpus_path:?}");
+            tracing::info!(path = %initial_corpus_path.display(), "Loading initial corpus");
             match fill_corpus_from_file(&mut corpus, initial_corpus_path) {
                 Ok(_) => return corpus,
-                Err(err) => log::error!(
-                    "Error loading initial corpus, will generate random inputs instead: {err}"
-                ),
+                Err(err) => tracing::error!(error = %err,
+                    "Failed to load initial corpus; generating inputs from API instead"),
             }
         }
         None => {
-            log::info!("No corpus supplied, generating one based on the API");
+            tracing::info!("Generating initial corpus from API");
         }
     }
     fill_corpus_from_api(&mut corpus, api, report_path);
@@ -244,7 +256,7 @@ fn fill_corpus_from_file(
         testcase.add_metadata(SchedulerTestcaseMetadata::new(0));
         match corpus.add(testcase) {
             Ok(_) => (),
-            Err(e) => log::warn!("Could not add testcase to corpus, omitting. {e:?}"),
+            Err(e) => tracing::warn!(error = ?e, "Failed to add testcase to corpus; skipping"),
         }
     }
     Ok(())

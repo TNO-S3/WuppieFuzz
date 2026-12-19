@@ -8,6 +8,7 @@ use crate::{
     types::OpenApiFuzzerStateType,
 };
 
+pub(crate) mod output;
 pub mod sqlite;
 pub mod wfc_report;
 
