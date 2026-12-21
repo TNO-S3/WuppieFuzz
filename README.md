@@ -89,7 +89,7 @@ arguments, use the following:
 ```sh
 $ cargo run -- --help # shows help for required parameters and flags
 
-Usage: wuppiefuzz [OPTIONS] [OPENAPI_SPEC.YAML]
+Usage: wuppiefuzz <COMMAND>
 ...
 ```
 
