@@ -312,7 +312,6 @@ Components:
 - rustls-platform-verifier
 - rustversion
 - ryu
-- safe_arch
 - scopeguard
 - security-framework
 - security-framework-sys
@@ -517,7 +516,7 @@ Copyright notices (differences from the text above):
     Copyright (c) 2014 Alex Crichton
 - mio:
     Copyright (c) 2014 Carl Lerche and other MIO contributors
-- tracing-core 0.1.36, zip:
+- tracing-core 0.1.37, zip:
     Copyright (c) 2014 Mathijs van de Nes
 - libsqlite3-sys, rusqlite:
     Copyright (c) 2014 The rusqlite developers
@@ -554,8 +553,6 @@ Copyright notices (differences from the text above):
     Copyright (c) 2019 svartalf
 - same-file, winapi-util:
     Copyright (c) 2017 Andrew Gallant
-- fs_extra:
-    Copyright (c) 2017 Denis Kurilenko
 - memoffset:
     Copyright (c) 2017 Gilad Naaman
 - darling, darling_core, darling_macro:
@@ -581,7 +578,7 @@ Copyright notices (differences from the text above):
     Copyright (c) 2019 David Pedersen
 - strum, strum_macros:
     Copyright (c) 2019 Peter Glotfelty
-- tracing, tracing-attributes, tracing-core 0.1.36:
+- tracing, tracing-attributes, tracing-core 0.1.37:
     Copyright (c) 2019 Tokio Contributors
 - tower, tower-layer, tower-service:
     Copyright (c) 2019 Tower Contributors
@@ -624,9 +621,9 @@ Copyright notices (differences from the text above):
     Copyright 2016 Nika Layzell
 - rand_regex:
     Copyright 2018 Kenny Chan
-- tonic 0.14.9:
+- tonic 0.14.10:
     Copyright 2019 gRPC authors.
-- tonic 0.14.9, tonic-prost:
+- tonic 0.14.10, tonic-prost:
     Copyright 2025 gRPC authors.
 - urlencoding:
     © 2016 Bertram Truong
@@ -658,7 +655,6 @@ Components:
 - darling_macro
 - derive_more
 - derive_more-impl
-- fs_extra
 - h2
 - hostname
 - http-body

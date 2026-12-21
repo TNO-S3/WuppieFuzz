@@ -58,7 +58,7 @@ clap = { version = "4.5.60", features = ["cargo", "derive", "env"] }
 ctrlc = "3.5.2"
 env_logger = "0.11.9"
 indexmap = { version = "2.13.1", features = ["serde"] }
-itertools = "0.15.0"
+itertools = "0.16.0"
 json_env_logger2 = "0.2.1"
 lazy_static = "1.5.0"
 lcov = "0.8"
@@ -76,7 +76,7 @@ rand_regex = "0.19.0"
 regex = "1.12.3"
 reqwest = { version = "0.13.4", features = ["blocking", "cookies", "form", "json"] }
 reqwest_cookie_store = "0.10.0"
-rusqlite = "0.43.0"
+rusqlite = "0.44.0"
 serde = { version = "1.0", default-features = false, features = [
     "alloc",
     "derive",
@@ -89,7 +89,7 @@ strum = { version = "0.28.0", features = ["derive"] }
 unicode-truncate = "3.0.0"
 url = { version = "2.5.8", features = ["serde"] }
 urlencoding = "2.1.3"
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 # Not used directly; required by libafl's `cmin` feature. Direct dependency only to enable `vendored`.
 z3 = "0.20.2"
 oas3 = { version = "0.22.0", features = ["yaml-spec"] }
