@@ -4,7 +4,7 @@ addr2line 0.27.1
 adler2 2.0.1
 	licensed under "0BSD OR Apache-2.0 OR MIT"
 	by Jonas Schievink <jonasschievink@gmail.com>|oyvindln <oyvindln@users.noreply.github.com>
-ahash 0.8.16
+ahash 0.8.17
 	licensed under "Apache-2.0 OR MIT"
 	by Tom Kaitchuck <Tom.Kaitchuck@gmail.com>
 aho-corasick 1.1.5
@@ -28,10 +28,10 @@ anstyle-wincon 3.0.12
 atomic-waker 1.1.2
 	licensed under "Apache-2.0 OR MIT"
 	by Stjepan Glavina <stjepang@gmail.com>|Contributors to futures-rs
-aws-lc-rs 1.19.0
+aws-lc-rs 1.20.0
 	licensed under "(Apache-2.0 OR ISC) AND ISC"
 	by AWS-LibCrypto
-aws-lc-sys 0.47.0
+aws-lc-sys 0.48.0
 	licensed under "(Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC) AND Apache-2.0 AND BSD-3-Clause AND ISC AND MIT"
 	by AWS-LC
 axum 0.8.9
@@ -82,7 +82,7 @@ cfg-if 1.0.5
 chacha20 0.10.2
 	licensed under "Apache-2.0 OR MIT"
 	by RustCrypto Developers
-chrono 0.4.45
+chrono 0.4.46
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 clap 4.6.10
@@ -100,7 +100,7 @@ cobs 0.3.0
 colorchoice 1.0.6
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-combine 4.6.9
+combine 4.6.10
 	licensed under "MIT"
 	by Markus Westerlind <marwes91@gmail.com>
 const_format 0.2.37
@@ -112,15 +112,12 @@ const_panic 0.2.17
 constant_time_eq 0.6.2
 	licensed under "Apache-2.0 OR CC0-1.0 OR MIT-0"
 	by Cesar Eduardo Barros <cesarb@cesarb.eti.br>
-cookie 0.18.3
+cookie 0.18.4
 	licensed under "Apache-2.0 OR MIT"
 	by Sergio Benitez <sb@sergio.bz>|Alex Crichton <alex@alexcrichton.com>
 cookie_store 0.22.1
 	licensed under "Apache-2.0 OR MIT"
 	by Patrick Fernie <patrick.fernie@gmail.com>
-core-foundation 0.9.4
-	licensed under "Apache-2.0 OR MIT"
-	by The Servo Project Developers
 core-foundation 0.10.1
 	licensed under "Apache-2.0 OR MIT"
 	by The Servo Project Developers
@@ -133,7 +130,7 @@ core_affinity2 0.16.1
 core_detect 1.0.0
 	licensed under "Apache-2.0 OR MIT"
 	by Thom Chiovoloni <chiovolonit@gmail.com>
-cpufeatures 0.3.1
+cpufeatures 0.3.2
 	licensed under "Apache-2.0 OR MIT"
 	by RustCrypto Developers
 crc32fast 1.5.6
@@ -259,7 +256,7 @@ getrandom 0.3.4
 getrandom 0.4.4
 	licensed under "Apache-2.0 OR MIT"
 	by The Rand Project Developers
-gimli 0.34.0
+gimli 0.34.1
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 h2 0.4.21
@@ -271,7 +268,7 @@ hashbrown 0.15.5
 hashbrown 0.17.2
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-hashlink 0.12.2
+hashlink 0.12.3
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 hostname 0.4.2
@@ -292,7 +289,7 @@ httparse 1.10.1
 httpdate 1.0.3
 	licensed under "Apache-2.0 OR MIT"
 	by Pyfisch <pyfisch@posteo.org>
-hyper 1.13.0
+hyper 1.13.1
 	licensed under "MIT"
 	by Sean McArthur <sean@seanmonstar.com>
 hyper-rustls 0.27.10
@@ -301,7 +298,7 @@ hyper-rustls 0.27.10
 hyper-timeout 0.5.2
 	licensed under "Apache-2.0 OR MIT"
 	by Herman J. Radtke III <herman@hermanradtke.com>
-hyper-util 0.1.21
+hyper-util 0.1.22
 	licensed under "MIT"
 	by Sean McArthur <sean@seanmonstar.com>
 iana-time-zone 0.1.65
@@ -340,7 +337,7 @@ idna 1.1.0
 idna_adapter 1.2.2
 	licensed under "Apache-2.0 OR MIT"
 	by The rust-url developers
-indexmap 2.14.2
+indexmap 2.15.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 ipnet 2.12.3
@@ -409,7 +406,7 @@ libafl_core 0.16.1
 libm 0.2.16
 	licensed under "MIT"
 	by Alex Crichton <alex@alexcrichton.com>|Amanieu d'Antras <amanieu@gmail.com>|Jorge Aparicio <japaricious@gmail.com>|Trevor Gross <tg@trevorgross.com>
-libsqlite3-sys 0.40.0
+libsqlite3-sys 0.41.0
 	licensed under "MIT"
 	by The rusqlite developers
 libyaml-rs 0.3.0
@@ -460,7 +457,7 @@ minibsod 0.16.1
 miniz_oxide 0.9.1
 	licensed under "Apache-2.0 OR MIT OR Zlib"
 	by Frommi <daniil.liferenko@gmail.com>|oyvindln <oyvindln@users.noreply.github.com>|Rich Geldreich richgel99@gmail.com
-mio 1.2.5
+mio 1.2.6
 	licensed under "MIT"
 	by Carl Lerche <me@carllerche.com>|Thomas de Zeeuw <thomasdezeeuw@gmail.com>|Tokio Contributors <team@tokio.rs>
 monostate 1.0.3
@@ -523,7 +520,7 @@ openapiv3-extended 6.0.1
 openssl 0.10.82
 	licensed under "Apache-2.0"
 	by Steven Fackler <sfackler@gmail.com>
-openssl-macros 0.1.1
+openssl-macros 0.1.2
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 openssl-probe 0.2.2
@@ -622,7 +619,7 @@ r-efi 7.2.0
 rand 0.9.5
 	licensed under "Apache-2.0 OR MIT"
 	by The Rand Project Developers|The Rust Project Developers
-rand 0.10.4
+rand 0.10.5
 	licensed under "Apache-2.0 OR MIT"
 	by The Rand Project Developers|The Rust Project Developers
 rand_chacha 0.9.0
@@ -664,7 +661,7 @@ roas 0.24.1
 rsqlite-vfs 0.2.0
 	licensed under "MIT"
 	by unspecified authors
-rusqlite 0.43.0
+rusqlite 0.44.0
 	licensed under "MIT"
 	by The rusqlite developers
 rustc-demangle 0.1.28
@@ -694,13 +691,10 @@ rustls-webpki 0.103.17
 ryu 1.0.23
 	licensed under "Apache-2.0 OR BSL-1.0"
 	by David Tolnay <dtolnay@gmail.com>
-safe_arch 1.2.0
-	licensed under "Apache-2.0 OR MIT OR Zlib"
-	by Lokathor <zefria@gmail.com>
 same-file 1.0.6
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
-schannel 0.1.30
+schannel 0.1.31
 	licensed under "MIT"
 	by Steven Fackler <sfackler@gmail.com>|Steffen Butzer <steffen.butzer@outlook.com>
 scopeguard 1.2.0
@@ -718,7 +712,7 @@ semver 1.0.28
 serde_anymap 0.16.1
 	licensed under "Apache-2.0 OR MIT"
 	by Andrea Fioraldi <andreafioraldi@gmail.com>|Dominik Maier <domenukk@gmail.com>
-serde_core 1.0.229
+serde_core 1.0.230
 	licensed under "Apache-2.0 OR MIT"
 	by Erick Tryzelaar <erick.tryzelaar@gmail.com>|David Tolnay <dtolnay@gmail.com>
 serde_urlencoded 0.7.1
@@ -736,7 +730,7 @@ simd-adler32 0.3.10
 simdutf8 0.1.5
 	licensed under "Apache-2.0 OR MIT"
 	by Hans Kratz <hans@appfour.com>
-siphasher 1.0.4
+siphasher 1.0.5
 	licensed under "Apache-2.0 OR MIT"
 	by Frank Denis <github@pureftpd.org>
 slab 0.4.12
@@ -745,10 +739,10 @@ slab 0.4.12
 smallvec 1.16.6
 	licensed under "Apache-2.0 OR MIT"
 	by The Servo Project Developers
-socket2 0.6.5
+socket2 0.6.7
 	licensed under "Apache-2.0 OR MIT"
 	by Alex Crichton <alex@alexcrichton.com>|Thomas de Zeeuw <thomasdezeeuw@gmail.com>
-sqlite-wasm-rs 0.6.3
+sqlite-wasm-rs 0.7.1
 	licensed under "MIT"
 	by Spxg <noz@live.com>
 stable_deref_trait 1.2.1
@@ -766,7 +760,7 @@ subtle 2.6.1
 sync_wrapper 1.0.3
 	licensed under "Apache-2.0"
 	by Actyx AG <developer@actyx.io>
-system-configuration 0.7.0
+system-configuration 0.8.0
 	licensed under "Apache-2.0 OR MIT"
 	by Mullvad VPN
 system-configuration-sys 0.6.0
@@ -799,10 +793,10 @@ tokio-stream 0.1.19
 tokio-util 0.7.20
 	licensed under "MIT"
 	by Tokio Contributors <team@tokio.rs>
-tonic 0.14.9
+tonic 0.14.10
 	licensed under "MIT"
 	by gRPC authors
-tonic-prost 0.14.9
+tonic-prost 0.14.10
 	licensed under "MIT"
 	by gRPC authors
 tower 0.5.3
@@ -817,7 +811,7 @@ tower-layer 0.3.3
 tower-service 0.3.3
 	licensed under "MIT"
 	by Tower Maintainers <team@tower-rs.com>
-tracing-core 0.1.36
+tracing-core 0.1.37
 	licensed under "MIT"
 	by Tokio Contributors <team@tokio.rs>
 try-lock 0.2.5
@@ -850,7 +844,7 @@ uds 0.4.2
 unicode-ident 1.0.27
 	licensed under "(Apache-2.0 OR MIT) AND Unicode-3.0"
 	by David Tolnay <dtolnay@gmail.com>
-unicode-segmentation 1.13.3
+unicode-segmentation 1.14.0
 	licensed under "Apache-2.0 OR MIT"
 	by kwantam <kwantam@gmail.com>|Manish Goregaokar <manishsmail@gmail.com>
 unicode-truncate 3.0.0
@@ -889,7 +883,7 @@ value-bag 1.14.1
 wait-timeout 0.2.1
 	licensed under "Apache-2.0 OR MIT"
 	by Alex Crichton <alex@alexcrichton.com>
-walkdir 2.5.1
+walkdir 3.1.1
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
 want 0.3.2
@@ -922,7 +916,7 @@ web-time 1.1.0
 webpki-root-certs 1.0.12
 	licensed under "CDLA-Permissive-2.0"
 	by unspecified authors
-wide 1.7.1
+wide 1.8.0
 	licensed under "Apache-2.0 OR MIT OR Zlib"
 	by Lokathor <zefria@gmail.com>
 winapi 0.3.9
@@ -964,13 +958,19 @@ windows-link 0.101.0
 windows-numerics 0.3.1
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-windows-registry 0.6.1
+windows-registry 0.101.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 windows-result 0.4.1
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
+windows-result 0.101.0
+	licensed under "Apache-2.0 OR MIT"
+	by unspecified authors
 windows-strings 0.5.1
+	licensed under "Apache-2.0 OR MIT"
+	by unspecified authors
+windows-strings 0.101.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 windows-sys 0.52.0
