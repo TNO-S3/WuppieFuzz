@@ -10,6 +10,7 @@
 ## Fixes
 
 - Treat an operation without `responses` (optional in OpenAPI 3.1) as declaring no statuses, instead of panicking at startup in [#430](https://github.com/TNO-S3/WuppieFuzz/pull/430)
+- Repair broken references wherever they occur, including a request body that is a reference as a whole (e.g. a `text/plain` body), instead of panicking during mutation in [#442](https://github.com/TNO-S3/WuppieFuzz/pull/442)
 
 # v1.8.1 (2026-11-10)
 
