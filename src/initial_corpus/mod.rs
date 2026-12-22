@@ -23,7 +23,7 @@ use libafl::{
     schedulers::testcase_score::LenTimeMulTestcasePenalty,
     state::HasCorpus,
 };
-use libafl_bolts::{AsIter, Named, current_time};
+use libafl_bolts::{AsIter, Named, current_nanos, current_time, rands::StdRand};
 
 use self::dependency_graph::DependencyGraph;
 use crate::{
@@ -239,7 +239,14 @@ fn fill_corpus_from_file(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let inputs = load_starting_corpus(initial_corpus_path)?;
     print_starting_corpus(initial_corpus_path);
-    for input in inputs {
+    let mut rand = StdRand::with_seed(current_nanos());
+    for (i, mut input) in inputs.into_iter().enumerate() {
+        for (appears_in, refers_to) in input.break_forward_references(&mut rand) {
+            log::warn!(
+                "Corpus input {i} has a reference in request {appears_in} to request {refers_to}, \
+                which does not come before it. Replacing the reference by random data."
+            );
+        }
         let mut testcase = Testcase::new(input);
         testcase.add_metadata(SchedulerTestcaseMetadata::new(0));
         match corpus.add(testcase) {
