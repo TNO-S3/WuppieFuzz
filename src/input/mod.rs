@@ -721,6 +721,26 @@ impl OpenApiInput {
         }
     }
 
+    /// Replaces references that point to the request they appear in, or to a later one,
+    /// by random data, since such references can never be resolved. Returns the
+    /// `(appears_in, refers_to)` request indices of every reference that was broken.
+    pub fn break_forward_references<R>(&mut self, rand: &mut R) -> Vec<(usize, usize)>
+    where
+        R: Rand,
+    {
+        let mut broken = Vec::new();
+        for (appears_in, param) in self.parameter_filter(&|v| v.is_reference()) {
+            let refers_to = *param
+                .reference_index()
+                .expect("filtered by parameter_filter");
+            if refers_to >= appears_in {
+                param.break_reference_if_target(rand, |_| true);
+                broken.push((appears_in, refers_to));
+            }
+        }
+        broken
+    }
+
     /// Checks if a request chain is valid: no references to future requests.
     /// Panics if not.
     #[cfg(debug_assertions)]
@@ -842,7 +862,38 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{Body, Method, OpenApiRequest, ParameterContents};
+    use super::{Body, Method, OpenApiInput, OpenApiRequest, ParameterContents};
+    use crate::openapi_mutator::test_helpers::linked_requests;
+
+    #[test]
+    fn break_forward_references_only_breaks_unresolvable_references() {
+        let mut rand = libafl_bolts::rands::StdRand::with_seed(0);
+
+        let mut valid = linked_requests();
+        assert!(valid.break_forward_references(&mut rand).is_empty());
+        assert!(valid.0[1].parameters.values().all(|p| p.is_reference()));
+
+        // Reversing the series turns the backward reference into a forward one.
+        let mut forward = OpenApiInput(linked_requests().0.into_iter().rev().collect());
+        let mut self_ref = linked_requests();
+        self_ref.0[1].parameters.values_mut().for_each(|p| {
+            if let Some(idx) = p.reference_index() {
+                *idx = 1;
+            }
+        });
+
+        for input in [&mut forward, &mut self_ref] {
+            let broken = input.break_forward_references(&mut rand);
+            assert_eq!(broken.len(), 1);
+            assert!(
+                input
+                    .parameter_filter(&|v| v.is_reference())
+                    .next()
+                    .is_none()
+            );
+            input.assert_valid("test");
+        }
+    }
 
     #[test]
     fn test_reqwest_body() {
