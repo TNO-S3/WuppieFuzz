@@ -58,7 +58,7 @@ pub enum Commands {
         /// over the configuration file.
         #[arg(long, value_parser, value_name = "CONFIG_FILE.YAML")]
         config: Option<PathBuf>,
-        /// OpenAPI specification
+        /// OpenAPI specification: a file path or an http(s) URL
         #[arg(long, value_parser, value_name = "OPENAPI_SPEC.YAML")]
         openapi_spec: Option<PathBuf>,
         /// The URL of the server to fuzz. This is usually specified in the OpenAPI specification,
@@ -91,7 +91,7 @@ pub enum Commands {
         /// A directory to output the corpus to
         #[arg(value_name = "CORPUS_DIRECTORY")]
         corpus_directory: PathBuf,
-        /// OpenAPI specification to generate corpus entries from
+        /// OpenAPI specification to generate corpus entries from: a file path or an http(s) URL
         #[arg(long, value_parser, value_name = "OPENAPI_SPEC.YAML")]
         openapi_spec: PathBuf,
         /// If given, the fuzzer saves mermaid graphs to this directory that represent

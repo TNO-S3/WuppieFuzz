@@ -96,8 +96,19 @@ fn fill_in_missing_info_fields(contents: &str, filename: &Path) -> String {
     serde_yaml::to_string(&doc).unwrap_or_else(|_| contents.to_string())
 }
 
+/// Reads the specification from a local file, or downloads it if `source` is an
+/// `http://` or `https://` URL.
+fn read_spec(source: &Path) -> Result<String> {
+    match source.to_str() {
+        Some(url) if url.starts_with("http://") || url.starts_with("https://") => {
+            Ok(reqwest::blocking::get(url)?.error_for_status()?.text()?)
+        }
+        _ => Ok(std::fs::read_to_string(source)?),
+    }
+}
+
 pub fn openapi_from_file(filename: &Path) -> Result<Spec> {
-    let file_contents = std::fs::read_to_string(filename)?;
+    let file_contents = read_spec(filename)?;
     let file_contents = fill_in_missing_info_fields(&file_contents, filename);
     let mut errors = Vec::new();
 
@@ -707,7 +718,7 @@ fn fix_legacy_schema_quirks(
     }
 }
 
-/// Loads the OpenAPI specification from the given path
+/// Loads the OpenAPI specification from the given path or URL
 pub fn get_api_spec(path: &Path) -> Result<Box<Spec>, anyhow::Error> {
     openapi_from_file(path)
         .map(Box::new)
@@ -745,6 +756,35 @@ mod tests {
     fn get_component_schema<'a>(spec: &'a Spec, name: &str) -> &'a oas3::spec::ObjectSchema {
         let components = spec.components.as_ref().expect("spec has no components");
         schema_object(components.schemas.get(name).expect("schema not found"))
+    }
+
+    #[test]
+    fn spec_can_be_loaded_from_url() {
+        let mut server = mockito::Server::new();
+        let mock = server
+            .mock("GET", "/openapi.json")
+            .with_body(r#"{"openapi":"3.1.0","info":{"title":"Remote","version":"1"},"paths":{}}"#)
+            .create();
+
+        let url = format!("{}/openapi.json", server.url());
+        let spec = get_api_spec(Path::new(&url)).unwrap();
+
+        assert_eq!(spec.info.title, "Remote");
+        mock.assert();
+    }
+
+    #[test]
+    fn http_error_status_is_reported_for_spec_url() {
+        let mut server = mockito::Server::new();
+        server
+            .mock("GET", "/openapi.json")
+            .with_status(404)
+            .create();
+
+        let url = format!("{}/openapi.json", server.url());
+        let error = get_api_spec(Path::new(&url)).unwrap_err();
+
+        assert!(format!("{error:#}").contains("404"), "{error:#}");
     }
 
     /// Regression test for specs with a completely empty `info: {}` object
