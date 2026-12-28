@@ -100,9 +100,6 @@ cobs 0.3.0
 colorchoice 1.0.6
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-combine 4.6.10
-	licensed under "MIT"
-	by Markus Westerlind <marwes91@gmail.com>
 const_format 0.2.37
 	licensed under "Zlib"
 	by rodrimati1992 <rodrimatt1985@gmail.com>
@@ -136,7 +133,7 @@ cpufeatures 0.3.2
 crc32fast 1.5.6
 	licensed under "Apache-2.0 OR MIT"
 	by Sam Rijs <srijs@airpost.net>|Alex Crichton <alex@alexcrichton.com>
-ctor 1.0.14
+ctor 1.0.15
 	licensed under "Apache-2.0 OR MIT"
 	by Matt Mastracci <matthew@mastracci.com>
 ctrlc 3.5.4
@@ -178,7 +175,7 @@ env_filter 2.1.0
 equivalent 1.0.3
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
-erased-serde 0.4.11
+erased-serde 0.4.12
 	licensed under "Apache-2.0 OR MIT"
 	by David Tolnay <dtolnay@gmail.com>
 exceptional 0.16.1
@@ -286,13 +283,13 @@ http-body-util 0.1.5
 httparse 1.10.1
 	licensed under "Apache-2.0 OR MIT"
 	by Sean McArthur <sean@seanmonstar.com>
-httpdate 1.0.3
+httpdate 1.0.4
 	licensed under "Apache-2.0 OR MIT"
 	by Pyfisch <pyfisch@posteo.org>
 hyper 1.13.1
 	licensed under "MIT"
 	by Sean McArthur <sean@seanmonstar.com>
-hyper-rustls 0.27.10
+hyper-rustls 0.27.11
 	licensed under "Apache-2.0 OR ISC OR MIT"
 	by unspecified authors
 hyper-timeout 0.5.2
@@ -355,10 +352,10 @@ jiff 1.1.1
 jiff-static 1.1.1
 	licensed under "MIT OR Unlicense"
 	by Andrew Gallant <jamslam@gmail.com>
-jni 0.22.4
+jni 0.22.5
 	licensed under "Apache-2.0 OR MIT"
 	by jni team
-jni-macros 0.22.4
+jni-macros 0.22.5
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
 jni-sys 0.4.1
@@ -412,7 +409,7 @@ libsqlite3-sys 0.41.0
 libyaml-rs 0.3.0
 	licensed under "MIT"
 	by David Tolnay <dtolnay@gmail.com>|YAML Organization <noreply@yaml.org>
-link-section 0.19.4
+link-section 0.19.5
 	licensed under "Apache-2.0 OR MIT"
 	by Matt Mastracci <matthew@mastracci.com>
 linktime-proc-macro 0.2.3
@@ -425,6 +422,9 @@ ll_mp 0.16.1
 	licensed under "Apache-2.0 OR MIT"
 	by Andrea Fioraldi <andreafioraldi@gmail.com>|Dominik Maier <domenukk@gmail.com>
 lock_api 0.4.14
+	licensed under "Apache-2.0 OR MIT"
+	by Amanieu d'Antras <amanieu@gmail.com>
+lock_api 0.5.0
 	licensed under "Apache-2.0 OR MIT"
 	by Amanieu d'Antras <amanieu@gmail.com>
 log 0.4.35
@@ -517,7 +517,7 @@ once_cell_polyfill 1.70.2
 openapiv3-extended 6.0.1
 	licensed under "Apache-2.0 OR MIT"
 	by Kurt Wolf <kurtwolfbuilds@gmail.com>
-openssl 0.10.82
+openssl 0.10.83
 	licensed under "Apache-2.0"
 	by Steven Fackler <sfackler@gmail.com>
 openssl-macros 0.1.2
@@ -526,7 +526,7 @@ openssl-macros 0.1.2
 openssl-probe 0.2.2
 	licensed under "Apache-2.0 OR MIT"
 	by Alex Crichton <alex@alexcrichton.com>
-openssl-sys 0.9.118
+openssl-sys 0.9.119
 	licensed under "MIT"
 	by Alex Crichton <alex@alexcrichton.com>|Steven Fackler <sfackler@gmail.com>
 opentelemetry 0.33.1
@@ -544,7 +544,13 @@ ownedref 0.16.1
 parking_lot 0.12.5
 	licensed under "Apache-2.0 OR MIT"
 	by Amanieu d'Antras <amanieu@gmail.com>
+parking_lot 0.13.0
+	licensed under "Apache-2.0 OR MIT"
+	by Amanieu d'Antras <amanieu@gmail.com>
 parking_lot_core 0.9.12
+	licensed under "Apache-2.0 OR MIT"
+	by Amanieu d'Antras <amanieu@gmail.com>
+parking_lot_core 0.10.0
 	licensed under "Apache-2.0 OR MIT"
 	by Amanieu d'Antras <amanieu@gmail.com>
 percent-encoding 2.3.2
@@ -598,7 +604,7 @@ psl-types 2.0.11
 publicsuffix 2.3.0
 	licensed under "Apache-2.0 OR MIT"
 	by rushmorem <rushmore@webenchanter.com>
-quick-xml 0.42.0
+quick-xml 0.43.0
 	licensed under "MIT"
 	by unspecified authors
 quinn 0.11.12
@@ -640,6 +646,9 @@ rand_regex 0.19.0
 redox_syscall 0.5.18
 	licensed under "MIT"
 	by Jeremy Soller <jackpot51@gmail.com>
+redox_syscall 0.9.5
+	licensed under "MIT"
+	by Jeremy Soller <jackpot51@gmail.com>
 regex-automata 0.4.19
 	licensed under "Apache-2.0 OR MIT"
 	by The Rust Project Developers|Andrew Gallant <jamslam@gmail.com>
@@ -667,7 +676,7 @@ rusqlite 0.44.0
 rustc-demangle 0.1.28
 	licensed under "Apache-2.0 OR MIT"
 	by Alex Crichton <alex@alexcrichton.com>
-rustc-hash 2.1.4
+rustc-hash 2.1.5
 	licensed under "Apache-2.0 OR MIT"
 	by The Rust Project Developers
 rustls 0.23.49
@@ -736,7 +745,7 @@ siphasher 1.0.5
 slab 0.4.12
 	licensed under "MIT"
 	by Carl Lerche <me@carllerche.com>
-smallvec 1.16.6
+smallvec 1.16.7
 	licensed under "Apache-2.0 OR MIT"
 	by The Servo Project Developers
 socket2 0.6.7
@@ -793,10 +802,10 @@ tokio-stream 0.1.19
 tokio-util 0.7.20
 	licensed under "MIT"
 	by Tokio Contributors <team@tokio.rs>
-tonic 0.14.10
+tonic 0.14.11
 	licensed under "MIT"
 	by gRPC authors
-tonic-prost 0.14.10
+tonic-prost 0.14.11
 	licensed under "MIT"
 	by gRPC authors
 tower 0.5.3
@@ -952,6 +961,9 @@ windows-interface 0.59.3
 windows-link 0.2.1
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
+windows-link 0.100.0
+	licensed under "Apache-2.0 OR MIT"
+	by unspecified authors
 windows-link 0.101.0
 	licensed under "Apache-2.0 OR MIT"
 	by unspecified authors
@@ -1060,10 +1072,10 @@ zerovec 0.11.9
 zerovec-derive 0.11.7
 	licensed under "Unicode-3.0"
 	by Manish Goregaokar <manishsmail@gmail.com>
-zip 9.9.0
+zip 9.10.0
 	licensed under "MIT"
 	by Mathijs van de Nes <git@mathijs.vd-nes.nl>|Marli Frost <marli@frost.red>|Ryan Levick <ryan.levick@gmail.com>|Chris Hennick <hennickc@amazon.com>
-zlib-rs 0.6.9
+zlib-rs 0.6.10
 	licensed under "Zlib"
 	by unspecified authors
 zmij 1.0.23
