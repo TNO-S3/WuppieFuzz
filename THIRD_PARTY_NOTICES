@@ -621,9 +621,9 @@ Copyright notices (differences from the text above):
     Copyright 2016 Nika Layzell
 - rand_regex:
     Copyright 2018 Kenny Chan
-- tonic 0.14.10:
+- tonic 0.14.11:
     Copyright 2019 gRPC authors.
-- tonic 0.14.10, tonic-prost:
+- tonic 0.14.11, tonic-prost:
     Copyright 2025 gRPC authors.
 - urlencoding:
     © 2016 Bertram Truong
