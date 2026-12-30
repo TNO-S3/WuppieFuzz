@@ -138,12 +138,8 @@ fn example_body_for_operation(api: &Spec, operation: &Operation) -> Option<Param
         .as_ref()
         .is_some_and(|st| st.contains(SchemaType::Array))
     {
-        return match &object_schema.items {
-            Some(items) => Some(ParameterContents::from(example_value_for_schema(
-                api, items, 0,
-            )?)),
-            None => None,
-        };
+        let array = Schema::Object(Box::new(ObjectOrReference::Object(object_schema)));
+        return example_value_for_schema(api, &array, 0).map(ParameterContents::from);
     }
     static WARNED_BODY: std::sync::Once = std::sync::Once::new();
     WARNED_BODY.call_once(|| {
@@ -827,6 +823,9 @@ fn enforce_length_bounds(
 ) -> Cow<'_, str> {
     let mut result = Cow::from(string);
     if let Some(min) = min_length {
+        if min > MIN_LENGTH_WARNING_THRESHOLD {
+            log::warn!("Schema has minLength {min}, generating a very large example string");
+        }
         *result.to_mut() += &"A".repeat(min as usize);
     }
     if let Some(max) = max_length {
@@ -834,6 +833,12 @@ fn enforce_length_bounds(
     }
     result
 }
+
+/// `minLength` above which a warning is logged, since the example string gets that long.
+const MIN_LENGTH_WARNING_THRESHOLD: u64 = 4096;
+
+/// `minItems` above which a warning is logged, since the example array gets that long.
+const MIN_ITEMS_WARNING_THRESHOLD: u64 = 1024;
 
 /// Returns a set of interesting `Value`s generated purely from the schema's type
 /// information and constraints (e.g. `minimum`, `maximum`, `enum`, `pattern`).
@@ -890,10 +895,6 @@ fn interesting_values_for_type(
                                 .collect(),
                         )],
                         SchemaType::Array => {
-                            // The 'items' specification is required according to the spec, but
-                            // we still get an Option and a possibly broken reference and what not.
-                            // Extract any usable specification of an item, and make an example.
-
                             // If examples are provided in the API, take the easy way out and use those.
                             if let Some(provided_example) = &schema.example {
                                 return vec![provided_example.clone()];
@@ -901,20 +902,52 @@ fn interesting_values_for_type(
                                 return schema.examples.clone();
                             }
 
-                            let items_schema = schema
-                                .items
-                                .as_deref()
-                                .expect("Array-schema should have a schema for its items.");
-                            let item_value =
-                                example_value_for_schema(api, items_schema, recursion_depth + 1)
-                                    .unwrap_or_default();
-                            // Repeat the example. If a maximum number of array elements is specified,
-                            // we use that many, otherwise the minimum number, otherwise 3.
-                            vec![Value::Array(vec![
-                                item_value;
-                                schema.max_items.or(schema.min_items).unwrap_or(3)
-                                    as usize
-                            ])]
+                            let mut values: Vec<Value> = schema
+                                .prefix_items
+                                .iter()
+                                .map(|s| {
+                                    example_value_for_schema(api, s, recursion_depth + 1)
+                                        .unwrap_or_default()
+                                })
+                                .collect();
+                            // `maxItems` may cut the tuple. `prefixItems` positions are optional.
+                            if let Some(max_items) = schema.max_items {
+                                values.truncate(max_items as usize);
+                            }
+                            // `items: false` allows no elements after the tuple.
+                            if matches!(
+                                schema.items.as_deref(),
+                                Some(Schema::Boolean(BooleanSchema(false)))
+                            ) {
+                                return vec![Value::Array(values)];
+                            }
+                            let item_value = schema.items.as_deref().map(|s| {
+                                example_value_for_schema(api, s, recursion_depth + 1)
+                                    .unwrap_or_default()
+                            });
+                            // The `prefixItems` examples come first. The `items` example fills the
+                            // rest up to 3 elements, raised to `minItems` and limited by `maxItems`.
+                            // Without `items`, only `minItems` is met, by filling with null.
+                            let min_len = schema.min_items.map_or(0, |n| {
+                                if n > MIN_ITEMS_WARNING_THRESHOLD {
+                                    log::warn!(
+                                        "Schema has minItems {n}, generating a very large \
+                                         example array"
+                                    );
+                                }
+                                usize::try_from(n).unwrap_or(usize::MAX)
+                            });
+                            let wanted = match &item_value {
+                                Some(_) => min_len.max(3),
+                                None => min_len,
+                            };
+                            let max_len = schema
+                                .max_items
+                                .map_or(usize::MAX, |n| usize::try_from(n).unwrap_or(usize::MAX));
+                            // values has at most max_len values due to truncation above.
+                            let len = wanted.min(max_len).max(values.len());
+                            values.resize(len, item_value.unwrap_or_default());
+                            vec![Value::Array(values)]
                         }
                         SchemaType::Boolean => vec![Value::Bool(true), Value::Bool(false)],
                         SchemaType::Null => vec![Value::Null],
@@ -1025,14 +1058,9 @@ fn example_value_for_type(
                 })
                 .collect(),
         )),
-        SchemaType::Array => {
-            // The 'items' specification is required according to the spec, but
-            // we still get an Option and a possibly broken reference and what not.
-            // Extract any usable specification of an item, and make an example.
-            interesting_values_for_type(api, schema, recursion_depth + 1)
-                .into_iter()
-                .next()
-        }
+        SchemaType::Array => interesting_values_for_type(api, schema, recursion_depth + 1)
+            .into_iter()
+            .next(),
         SchemaType::Boolean => Some(Value::Bool(true)),
         SchemaType::Null => Some(Value::Null),
     }
@@ -1447,6 +1475,49 @@ mod body_tests {
         .unwrap();
         let debug = format!("{body:?}");
         assert!(debug.contains("name") && debug.contains("age"));
+    }
+
+    #[test]
+    fn top_level_array_body_is_an_array() {
+        let body = body_for(r#"{"type":"array","items":{"type":"integer"},"maxItems":2}"#).unwrap();
+        assert!(matches!(&body, ParameterContents::Array(v) if v.len() == 2));
+    }
+
+    #[test]
+    fn top_level_prefix_items_body_gets_an_example() {
+        let body = body_for(
+            r#"{"type":"array","prefixItems":[{"type":"string"},{"type":"boolean"}],"items":false}"#,
+        )
+        .unwrap();
+        assert!(matches!(&body, ParameterContents::Array(v) if v.len() == 2));
+    }
+
+    fn array_len(schema: &str) -> usize {
+        match body_for(schema).unwrap() {
+            ParameterContents::Array(v) => v.len(),
+            other => panic!("expected array, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn array_example_prefers_three_items_within_bounds() {
+        let len = |bounds: &str| {
+            array_len(&format!(
+                r#"{{"type":"array","items":{{"type":"integer"}}{bounds}}}"#
+            ))
+        };
+        assert_eq!(len(r#","minItems":0"#), 3);
+        assert_eq!(len(r#","minItems":1,"maxItems":10000000"#), 3);
+        assert_eq!(len(r#","minItems":5"#), 5);
+        assert_eq!(len(r#","minItems":0,"maxItems":2"#), 2);
+    }
+
+    #[test]
+    fn array_example_uses_large_min_items() {
+        assert_eq!(
+            array_len(r#"{"type":"array","items":{"type":"integer"},"minItems":2000}"#),
+            2000
+        );
     }
 
     #[test]

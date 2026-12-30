@@ -692,14 +692,16 @@ fn validate_object_against_type(
             Ok(())
         }
         (SchemaType::Array, Value::Array(a_vec)) => {
-            // Find the schema for the array items. If there is no schema, we accept
-            // any item we find
-            let item_schema: &Schema = match schema.items {
-                Some(ref schema) => schema,
-                None => return Ok(()),
-            };
-            // Check for each item that it matches the schema
+            // Leading elements match `prefixItems` by position, the rest match `items`.
+            // Without `items`, any further element is accepted.
             for (index, value) in a_vec.iter().enumerate() {
+                let item_schema: &Schema = match schema.prefix_items.get(index) {
+                    Some(schema) => schema,
+                    None => match schema.items {
+                        Some(ref schema) => schema,
+                        None => break,
+                    },
+                };
                 validate_object_against_schema(api, item_schema, value)
                     .map_err(|v| v.nested(&format!("{index}")))?;
             }
@@ -741,6 +743,42 @@ fn validate_object_against_type(
         }
 
         _ => make_err(format!("Expected type {expected_type:?} and actual response type {response_contents:?} do not match.").to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod array_validation_tests {
+    use super::*;
+
+    fn validate_against(schema: &str, value: &str) -> Result<(), ValidationError> {
+        let api = Spec::from(
+            oas3::from_json(r#"{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{}}"#)
+                .unwrap(),
+        );
+        let schema: Schema = serde_json::from_str(schema).unwrap();
+        validate_object_against_schema(&api, &schema, &serde_json::from_str(value).unwrap())
+    }
+
+    const CLOSED_TUPLE: &str = r#"{"type":"array",
+        "prefixItems":[{"type":"string"},{"type":"integer"}],"items":false}"#;
+
+    #[test]
+    fn closed_tuple_accepts_matching_entries() {
+        assert!(validate_against(CLOSED_TUPLE, r#"["a", 1]"#).is_ok());
+    }
+
+    #[test]
+    fn closed_tuple_rejects_extra_and_mismatched_entries() {
+        assert!(validate_against(CLOSED_TUPLE, r#"["a", 1, 2]"#).is_err());
+        assert!(validate_against(CLOSED_TUPLE, r#"[1, 1]"#).is_err());
+    }
+
+    #[test]
+    fn tuple_items_validate_trailing_entries() {
+        let schema =
+            r#"{"type":"array","prefixItems":[{"type":"string"}],"items":{"type":"integer"}}"#;
+        assert!(validate_against(schema, r#"["a", 1, 2]"#).is_ok());
+        assert!(validate_against(schema, r#"["a", "b"]"#).is_err());
     }
 }
 
