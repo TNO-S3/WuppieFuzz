@@ -823,6 +823,9 @@ fn enforce_length_bounds(
 ) -> Cow<'_, str> {
     let mut result = Cow::from(string);
     if let Some(min) = min_length {
+        if min > MIN_LENGTH_WARNING_THRESHOLD {
+            log::warn!("Schema has minLength {min}, generating a very large example string");
+        }
         *result.to_mut() += &"A".repeat(min as usize);
     }
     if let Some(max) = max_length {
@@ -830,6 +833,12 @@ fn enforce_length_bounds(
     }
     result
 }
+
+/// `minLength` above which a warning is logged, since the example string gets that long.
+const MIN_LENGTH_WARNING_THRESHOLD: u64 = 4096;
+
+/// `minItems` above which a warning is logged, since the example array gets that long.
+const MIN_ITEMS_WARNING_THRESHOLD: u64 = 1024;
 
 /// Returns a set of interesting `Value`s generated purely from the schema's type
 /// information and constraints (e.g. `minimum`, `maximum`, `enum`, `pattern`).
@@ -917,14 +926,26 @@ fn interesting_values_for_type(
                                     .unwrap_or_default()
                             });
                             // The `prefixItems` examples come first. The `items` example, or null
-                            // without `items`, fills the rest up to `maxItems`, else `minItems`,
-                            // else 3 elements. With neither `items` nor a bound, the array is just
-                            // the tuple.
-                            let len = match (schema.max_items.or(schema.min_items), &item_value) {
-                                (Some(n), _) => (n as usize).max(values.len()),
-                                (None, Some(_)) => 3.max(values.len()),
-                                (None, None) => values.len(),
+                            // without `items`, fills the rest up to `minItems`, else 3 elements
+                            // (only with `items`), at most `maxItems`.
+                            let wanted = match (schema.min_items, &item_value) {
+                                (Some(n), _) => {
+                                    if n > MIN_ITEMS_WARNING_THRESHOLD {
+                                        log::warn!(
+                                            "Schema has minItems {n}, generating a very large \
+                                             example array"
+                                        );
+                                    }
+                                    usize::try_from(n).unwrap_or(usize::MAX)
+                                }
+                                (None, Some(_)) => 3,
+                                (None, None) => 0,
                             };
+                            let max_len = schema
+                                .max_items
+                                .map_or(usize::MAX, |n| usize::try_from(n).unwrap_or(usize::MAX));
+                            // values has at most max_len values due to truncation above.
+                            let len = wanted.min(max_len).max(values.len());
                             values.resize(len, item_value.unwrap_or_default());
                             vec![Value::Array(values)]
                         }
@@ -1469,6 +1490,35 @@ mod body_tests {
         )
         .unwrap();
         assert!(matches!(&body, ParameterContents::Array(v) if v.len() == 2));
+    }
+
+    fn array_len(schema: &str) -> usize {
+        match body_for(schema).unwrap() {
+            ParameterContents::Array(v) => v.len(),
+            other => panic!("expected array, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn array_example_prefers_min_items_over_max_items() {
+        assert_eq!(
+            array_len(
+                r#"{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":10000000}"#
+            ),
+            1
+        );
+        assert_eq!(
+            array_len(r#"{"type":"array","items":{"type":"integer"},"maxItems":10000000}"#),
+            3
+        );
+    }
+
+    #[test]
+    fn array_example_uses_large_min_items() {
+        assert_eq!(
+            array_len(r#"{"type":"array","items":{"type":"integer"},"minItems":2000}"#),
+            2000
+        );
     }
 
     #[test]
