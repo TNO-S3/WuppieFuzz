@@ -138,12 +138,8 @@ fn example_body_for_operation(api: &Spec, operation: &Operation) -> Option<Param
         .as_ref()
         .is_some_and(|st| st.contains(SchemaType::Array))
     {
-        return match &object_schema.items {
-            Some(items) => Some(ParameterContents::from(example_value_for_schema(
-                api, items, 0,
-            )?)),
-            None => None,
-        };
+        let array = Schema::Object(Box::new(ObjectOrReference::Object(object_schema)));
+        return example_value_for_schema(api, &array, 0).map(ParameterContents::from);
     }
     static WARNED_BODY: std::sync::Once = std::sync::Once::new();
     WARNED_BODY.call_once(|| {
@@ -1458,6 +1454,21 @@ mod body_tests {
         .unwrap();
         let debug = format!("{body:?}");
         assert!(debug.contains("name") && debug.contains("age"));
+    }
+
+    #[test]
+    fn top_level_array_body_is_an_array() {
+        let body = body_for(r#"{"type":"array","items":{"type":"integer"},"maxItems":2}"#).unwrap();
+        assert!(matches!(&body, ParameterContents::Array(v) if v.len() == 2));
+    }
+
+    #[test]
+    fn top_level_prefix_items_body_gets_an_example() {
+        let body = body_for(
+            r#"{"type":"array","prefixItems":[{"type":"string"},{"type":"boolean"}],"items":false}"#,
+        )
+        .unwrap();
+        assert!(matches!(&body, ParameterContents::Array(v) if v.len() == 2));
     }
 
     #[test]
