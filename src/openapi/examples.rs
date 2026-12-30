@@ -925,21 +925,21 @@ fn interesting_values_for_type(
                                 example_value_for_schema(api, s, recursion_depth + 1)
                                     .unwrap_or_default()
                             });
-                            // The `prefixItems` examples come first. The `items` example, or null
-                            // without `items`, fills the rest up to `minItems`, else 3 elements
-                            // (only with `items`), at most `maxItems`.
-                            let wanted = match (schema.min_items, &item_value) {
-                                (Some(n), _) => {
-                                    if n > MIN_ITEMS_WARNING_THRESHOLD {
-                                        log::warn!(
-                                            "Schema has minItems {n}, generating a very large \
-                                             example array"
-                                        );
-                                    }
-                                    usize::try_from(n).unwrap_or(usize::MAX)
+                            // The `prefixItems` examples come first. The `items` example fills the
+                            // rest up to 3 elements, raised to `minItems` and limited by `maxItems`.
+                            // Without `items`, only `minItems` is met, by filling with null.
+                            let min_len = schema.min_items.map_or(0, |n| {
+                                if n > MIN_ITEMS_WARNING_THRESHOLD {
+                                    log::warn!(
+                                        "Schema has minItems {n}, generating a very large \
+                                         example array"
+                                    );
                                 }
-                                (None, Some(_)) => 3,
-                                (None, None) => 0,
+                                usize::try_from(n).unwrap_or(usize::MAX)
+                            });
+                            let wanted = match &item_value {
+                                Some(_) => min_len.max(3),
+                                None => min_len,
                             };
                             let max_len = schema
                                 .max_items
@@ -1500,17 +1500,16 @@ mod body_tests {
     }
 
     #[test]
-    fn array_example_prefers_min_items_over_max_items() {
-        assert_eq!(
-            array_len(
-                r#"{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":10000000}"#
-            ),
-            1
-        );
-        assert_eq!(
-            array_len(r#"{"type":"array","items":{"type":"integer"},"maxItems":10000000}"#),
-            3
-        );
+    fn array_example_prefers_three_items_within_bounds() {
+        let len = |bounds: &str| {
+            array_len(&format!(
+                r#"{{"type":"array","items":{{"type":"integer"}}{bounds}}}"#
+            ))
+        };
+        assert_eq!(len(r#","minItems":0"#), 3);
+        assert_eq!(len(r#","minItems":1,"maxItems":10000000"#), 3);
+        assert_eq!(len(r#","minItems":5"#), 5);
+        assert_eq!(len(r#","minItems":0,"maxItems":2"#), 2);
     }
 
     #[test]
