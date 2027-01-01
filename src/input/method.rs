@@ -1,4 +1,4 @@
-use std::{convert::TryFrom, fmt::Display};
+use std::{convert::TryFrom, fmt::Display, str::FromStr};
 
 const GET: &str = "GET";
 const POST: &str = "POST";
@@ -92,7 +92,7 @@ impl std::cmp::PartialEq<&str> for Method {
     /// The comparison is case insensitive, but superfluous whitespace will
     /// always result in `false`.
     fn eq(&self, other: &&str) -> bool {
-        Self::try_from(*other).map(|m| *self == m).unwrap_or(false)
+        other.parse::<Self>().map(|m| *self == m).unwrap_or(false)
     }
 }
 
@@ -146,13 +146,13 @@ impl Display for Method {
     }
 }
 
-impl TryFrom<&str> for Method {
-    type Error = InvalidMethodError;
+impl FromStr for Method {
+    type Err = InvalidMethodError;
 
     /// Converts the given string reference to a Method, if possible.
     /// The comparison is case insensitive, but superfluous whitespace will
     /// always result in an error.
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.len() {
             3 if s.eq_ignore_ascii_case(GET) => Ok(Self::Get),
             3 if s.eq_ignore_ascii_case(PUT) => Ok(Self::Put),
@@ -175,7 +175,7 @@ impl TryFrom<&String> for Method {
     /// The comparison is case insensitive, but superfluous whitespace will
     /// always result in an error.
     fn try_from(s: &String) -> Result<Self, Self::Error> {
-        <Method as TryFrom<&str>>::try_from(s.as_ref())
+        s.parse()
     }
 }
 
@@ -186,7 +186,7 @@ impl TryFrom<String> for Method {
     /// The comparison is case insensitive, but superfluous whitespace will
     /// always result in an error.
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        <Method as TryFrom<&str>>::try_from(&s)
+        s.parse()
     }
 }
 

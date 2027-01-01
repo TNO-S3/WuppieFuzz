@@ -101,70 +101,6 @@ pub(crate) fn log_campaign_summary(minimization: &PhaseSummary, fuzzing: &PhaseS
     log::info!("{}", total.format("total measured phases"));
 }
 
-#[cfg(test)]
-mod phase_summary_tests {
-    use super::*;
-
-    #[test]
-    fn phase_and_combined_rates_use_matching_counts_and_durations() {
-        let start = ExecutionCounts {
-            sequences: 10,
-            requests: 20,
-        };
-        let after_minimization = ExecutionCounts {
-            sequences: 14,
-            requests: 26,
-        };
-        let end = ExecutionCounts {
-            sequences: 34,
-            requests: 56,
-        };
-        let minimization = PhaseSummary::new(Duration::from_secs(2), start, after_minimization);
-        let fuzzing = PhaseSummary::new(Duration::from_secs(4), after_minimization, end);
-
-        assert!(minimization.format("minimization").contains(
-            "time: 2s, executed sequences: 4, requests: 6, avg seq/sec: 2.0, avg req/sec: 3.0"
-        ));
-        assert!(fuzzing.format("fuzzing").contains(
-            "time: 4s, executed sequences: 20, requests: 30, avg seq/sec: 5.0, avg req/sec: 7.5"
-        ));
-        assert!(minimization.combined(&fuzzing).format("total").contains(
-            "time: 6s, executed sequences: 24, requests: 36, avg seq/sec: 4.0, avg req/sec: 6.0"
-        ));
-    }
-
-    #[test]
-    fn durations_omit_leading_zero_units_but_keep_lower_units() {
-        for (duration, expected) in [
-            (Duration::ZERO, "0s"),
-            (Duration::from_nanos(1), "<0.001s"),
-            (Duration::from_millis(25), "0.025s"),
-            (Duration::from_secs(59), "59s"),
-            (Duration::from_secs(60), "1m 0s"),
-            (Duration::from_secs(720), "12m 0s"),
-            (Duration::from_secs(3_600), "1h 0m 0s"),
-            (Duration::from_secs(86_400), "1d 0h 0m 0s"),
-            (Duration::from_secs(95_696), "1d 2h 34m 56s"),
-        ] {
-            assert_eq!(format_summary_duration(duration), expected);
-        }
-    }
-
-    #[test]
-    fn zero_duration_rates_are_unavailable() {
-        let summary = PhaseSummary::new(
-            Duration::ZERO,
-            ExecutionCounts::default(),
-            ExecutionCounts::default(),
-        );
-        assert!(
-            summary
-                .format("empty")
-                .contains("avg seq/sec: n/a, avg req/sec: n/a")
-        );
-    }
-}
-
 /// Constructs an event manager
 pub fn construct_event_mgr() -> EventManagerType {
     // The Monitor trait define how the fuzzer stats are reported to the user
@@ -360,5 +296,69 @@ where
         client_stats
             .get_user_stats("current_sequence")
             .unwrap_or(default)
+    }
+}
+
+#[cfg(test)]
+mod phase_summary_tests {
+    use super::*;
+
+    #[test]
+    fn phase_and_combined_rates_use_matching_counts_and_durations() {
+        let start = ExecutionCounts {
+            sequences: 10,
+            requests: 20,
+        };
+        let after_minimization = ExecutionCounts {
+            sequences: 14,
+            requests: 26,
+        };
+        let end = ExecutionCounts {
+            sequences: 34,
+            requests: 56,
+        };
+        let minimization = PhaseSummary::new(Duration::from_secs(2), start, after_minimization);
+        let fuzzing = PhaseSummary::new(Duration::from_secs(4), after_minimization, end);
+
+        assert!(minimization.format("minimization").contains(
+            "time: 2s, executed sequences: 4, requests: 6, avg seq/sec: 2.0, avg req/sec: 3.0"
+        ));
+        assert!(fuzzing.format("fuzzing").contains(
+            "time: 4s, executed sequences: 20, requests: 30, avg seq/sec: 5.0, avg req/sec: 7.5"
+        ));
+        assert!(minimization.combined(&fuzzing).format("total").contains(
+            "time: 6s, executed sequences: 24, requests: 36, avg seq/sec: 4.0, avg req/sec: 6.0"
+        ));
+    }
+
+    #[test]
+    fn durations_omit_leading_zero_units_but_keep_lower_units() {
+        for (duration, expected) in [
+            (Duration::ZERO, "0s"),
+            (Duration::from_nanos(1), "<0.001s"),
+            (Duration::from_millis(25), "0.025s"),
+            (Duration::from_secs(59), "59s"),
+            (Duration::from_secs(60), "1m 0s"),
+            (Duration::from_secs(720), "12m 0s"),
+            (Duration::from_secs(3_600), "1h 0m 0s"),
+            (Duration::from_secs(86_400), "1d 0h 0m 0s"),
+            (Duration::from_secs(95_696), "1d 2h 34m 56s"),
+        ] {
+            assert_eq!(format_summary_duration(duration), expected);
+        }
+    }
+
+    #[test]
+    fn zero_duration_rates_are_unavailable() {
+        let summary = PhaseSummary::new(
+            Duration::ZERO,
+            ExecutionCounts::default(),
+            ExecutionCounts::default(),
+        );
+        assert!(
+            summary
+                .format("empty")
+                .contains("avg seq/sec: n/a, avg req/sec: n/a")
+        );
     }
 }
