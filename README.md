@@ -142,9 +142,9 @@ written into this subdirectory. There are two types of coverage reports:
 
 1. **endpoint coverage**: this can always be generated since it only requires
    the OpenAPI-spec.
-2. **code coverage**: currently only supported for JaCoCo, but we aim to support
-   more. The tricky part is that this requires a mapping from coverage to source
-   files, and robust report generation that uses this.
+2. **code coverage**: supported for JaCoCo, LCOV, Coverband, Cobertura and
+   OpenTelemetry. The tricky part is that this requires a mapping from coverage
+   to source files, and robust report generation that uses this.
 
 On top of that a database is filled with all request information related to your
 fuzzing campaign. This database can be visualised and explored through the
@@ -158,7 +158,7 @@ schema](https://github.com/WebFuzzing/Commons/blob/master/src/main/resources/wfc
 allowing results to be consumed by WFC-compatible tooling. It summarizes the
 generated test cases, the endpoints and HTTP status codes covered, any faults
 (validation errors) found, and basic coverage statistics (code coverage is
-included only when a coverage agent - e.g. JaCoCo - is configured; in
+included only when a coverage agent - e.g. JaCoCo or LCOV - is configured; in
 black-box/endpoint-only mode only endpoint coverage is reported).
 
 ## Structure of this repository
@@ -172,7 +172,8 @@ black-box/endpoint-only mode only endpoint coverage is reported).
   target and how to interpret fuzzing results
 - **dashboard**: tooling to triage the fuzzing results and performance
 
-For more information on each of these, see the READMEs in these directories.
+For more information on `coverage_agents` and `tutorial`, see the READMEs in
+those directories.
 
 ## Development build
 

@@ -289,7 +289,7 @@ Alternatively, use the following command to use our [config file](config.yaml)
 that has the fuzzing parameters pre-configured:
 
 ```sh
-wuppiefuzz --config config.yaml
+wuppiefuzz fuzz --config config.yaml
 ```
 
 This command contains a few commands described below.
